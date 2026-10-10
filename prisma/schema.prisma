@@ -1,6 +1,6 @@
 // =============================================================================
 // NOVA — Proactive Personal AI Assistant
-// Database schema (SQLite for now → PostgreSQL later, Prisma 7)
+// Database schema (PostgreSQL — Supabase in production —, Prisma 7)
 //
 // Conventions:
 //   • Every user-owned table has `userId` + an index starting with userId.
@@ -18,7 +18,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 // -----------------------------------------------------------------------------

@@ -157,13 +157,13 @@ export async function searchConversations(userId: string, q?: string, limit = 40
     return [...pinned, ...recent].map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt.toISOString(), ...(c.pinnedAt ? { pinned: true } : {}) }));
   }
   const byTitle = await db.conversation.findMany({
-    where: { userId, archivedAt: null, AND: words.map((w) => ({ title: { contains: w } })) },
+    where: { userId, archivedAt: null, AND: words.map((w) => ({ title: { contains: w, mode: "insensitive" } })) },
     orderBy: { updatedAt: "desc" },
     take: limit,
     select: { id: true, title: true, updatedAt: true, pinnedAt: true },
   });
   const hits = await db.message.findMany({
-    where: { userId, role: { in: ["USER", "ASSISTANT"] }, conversation: { archivedAt: null }, AND: words.map((w) => ({ content: { contains: w } })) },
+    where: { userId, role: { in: ["USER", "ASSISTANT"] }, conversation: { archivedAt: null }, AND: words.map((w) => ({ content: { contains: w, mode: "insensitive" } })) },
     orderBy: { createdAt: "desc" },
     take: 200,
     select: { conversationId: true, content: true, conversation: { select: { id: true, title: true, updatedAt: true, pinnedAt: true } } },

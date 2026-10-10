@@ -7,9 +7,10 @@ import { z } from "zod";
  */
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  DATABASE_URL: z.string().min(1), // "file:./dev.db" locally; "libsql://your-db.turso.io" in production
-  DATABASE_AUTH_TOKEN: z.string().optional(), // Turso token (only for libsql:// URLs)
-  BLOB_READ_WRITE_TOKEN: z.string().optional(), // Vercel Blob (private store): where photos live in production (without it: the .data folder)
+  DATABASE_URL: z.string().min(1), // postgresql://… (Supabase: the pooled address, port 6543)
+  SUPABASE_URL: z.url().optional(), // https://xxxx.supabase.co — with the key below, photos live in a private Supabase Storage bucket (without them: the .data folder)
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(), // server-only secret; never in the browser
+  SUPABASE_BUCKET: z.string().default("uploads"),
   // Auth (Better Auth). Generate the secret with: npx @better-auth/cli secret
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 chars"),
   BETTER_AUTH_URL: z.url().default("http://localhost:3000"),

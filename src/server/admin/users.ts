@@ -23,7 +23,7 @@ export type UserRow = {
 function where(q: string, filter: UserFilter, now: Date) {
   const text = q.trim();
   const and: object[] = [];
-  if (text) and.push({ OR: [{ email: { contains: text.toLowerCase() } }, { name: { contains: text } }, { id: text }] });
+  if (text) and.push({ OR: [{ email: { contains: text, mode: "insensitive" } }, { name: { contains: text, mode: "insensitive" } }, { id: text }] });
   if (filter === "pro") and.push({ billing: { is: { proUntil: { gt: now } } } });
   if (filter === "free") and.push({ NOT: { billing: { is: { proUntil: { gt: now } } } } });
   if (filter === "packs") and.push({ billing: { is: { packCredits: { gt: 0 } } } });

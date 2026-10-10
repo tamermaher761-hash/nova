@@ -282,7 +282,7 @@ export async function searchTasks(ctx: ServiceContext, query: string, limit = 10
   const q = query.trim();
   if (!q) return [];
   const tasks = await db.task.findMany({
-    where: { userId: ctx.userId, deletedAt: null, OR: [{ title: { contains: q } }, { description: { contains: q } }] },
+    where: { userId: ctx.userId, deletedAt: null, OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] },
     take: 50,
   });
   return tasks

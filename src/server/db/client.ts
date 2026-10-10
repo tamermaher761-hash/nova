@@ -1,5 +1,5 @@
 import "server-only";
-import { PrismaLibSql } from "@prisma/adapter-libsql";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { env } from "@/lib/env";
 
@@ -7,13 +7,26 @@ import { env } from "@/lib/env";
  * Single PrismaClient per process. In dev, Next.js hot-reload re-evaluates
  * modules, so we cache the instance on globalThis.
  *
- * Database: SQLite through libSQL — the same code talks to a local file (`file:./dev.db`, development and tests) and to a hosted
- * Turso database (`libsql://…` + DATABASE_AUTH_TOKEN, production on Vercel, where there is no disk to keep a file on).
+ * Database: PostgreSQL (Supabase in production; a local container or a Supabase dev project in development). On Vercel every
+ * request may run in its own small instance, so each keeps only a few connections — and DATABASE_URL should be Supabase's pooled
+ * address (port 6543). Migrations use DIRECT_URL instead (see prisma.config.ts).
  * Nothing else in the app talks to the driver directly.
  */
+/**
+ * Supabase (like most hosted Postgres) is reached over TLS with a certificate Node doesn't know, so «sslmode=require» in the address
+ * would fail with "self-signed certificate". For any host that isn't this machine we turn TLS on ourselves and drop that parameter.
+ */
+function poolConfig(raw: string) {
+  const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(raw);
+  if (local) return { connectionString: raw };
+  const url = new URL(raw);
+  url.searchParams.delete("sslmode");
+  return { connectionString: url.toString(), ssl: { rejectUnauthorized: false } };
+}
+
 const createClient = () =>
   new PrismaClient({
-    adapter: new PrismaLibSql({ url: env.DATABASE_URL, authToken: env.DATABASE_AUTH_TOKEN }),
+    adapter: new PrismaPg({ ...poolConfig(env.DATABASE_URL), max: Number(process.env.DB_POOL_MAX) || (env.NODE_ENV === "production" ? 5 : 10) }),
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 

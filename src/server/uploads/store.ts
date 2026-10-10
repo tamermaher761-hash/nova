@@ -2,18 +2,33 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { get as blobGet, put as blobPut } from "@vercel/blob";
 
 /**
  * Photos the user sends live on disk (never in the database, never re-sent to the model): the chat shows them from
  * /api/uploads/:id and the model works from a text transcription saved with the message. One folder per user.
  *
- * Where: a folder on disk (`.data/uploads`) in development; a PRIVATE Vercel Blob store in production (a serverless function has no
- * disk to keep files on) — chosen by the presence of BLOB_READ_WRITE_TOKEN. Either way only our own route ever serves a file, after
- * checking that it belongs to the signed-in user.
+ * Where: a folder on disk (`.data/uploads`) in development; a PRIVATE Supabase Storage bucket in production (a serverless function has
+ * no disk to keep files on) — chosen by the presence of SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Either way only our own route ever
+ * serves a file, after checking that it belongs to the signed-in user (the bucket itself is never public).
  */
-const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-const blobPath = (userId: string, id: string) => `uploads/${userId.replace(/[^A-Za-z0-9_-]/g, "_")}/${id}`;
+const supa = () => {
+  const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return url && key ? { url, key, bucket: process.env.SUPABASE_BUCKET || "uploads" } : null;
+};
+const objectPath = (userId: string, id: string) => `${userId.replace(/[^A-Za-z0-9_-]/g, "_")}/${id}`;
+const authHeaders = (key: string) => ({ Authorization: `Bearer ${key}`, apikey: key });
+
+async function supaPut(c: NonNullable<ReturnType<typeof supa>>, objPath: string, buf: Buffer, mediaType: string, retry = true): Promise<void> {
+  const r = await fetch(`${c.url}/storage/v1/object/${c.bucket}/${objPath}`, { method: "POST", headers: { ...authHeaders(c.key), "Content-Type": mediaType, "x-upsert": "false" }, body: new Uint8Array(buf) });
+  if (r.ok) return;
+  // First upload ever: the bucket doesn't exist yet. Make it (private) and try once more.
+  if (retry && (r.status === 404 || r.status === 400)) {
+    await fetch(`${c.url}/storage/v1/bucket`, { method: "POST", headers: { ...authHeaders(c.key), "Content-Type": "application/json" }, body: JSON.stringify({ id: c.bucket, name: c.bucket, public: false }) });
+    return supaPut(c, objPath, buf, mediaType, false);
+  }
+  throw new Error(`storage_${r.status}`);
+}
 
 const ROOT = process.env.UPLOADS_DIR ?? path.join(process.cwd(), ".data", "uploads");
 export const MAX_IMAGES = 20;
@@ -36,8 +51,9 @@ export async function saveImage(userId: string, buf: Buffer): Promise<{ id: stri
   const mediaType = sniffImage(buf);
   if (!mediaType || buf.length > MAX_IMAGE_BYTES) throw new Error("bad_image");
   const id = randomBytes(12).toString("hex");
-  if (blobEnabled()) {
-    await blobPut(blobPath(userId, id), buf, { access: "private", addRandomSuffix: false, contentType: mediaType });
+  const c = supa();
+  if (c) {
+    await supaPut(c, objectPath(userId, id), buf, mediaType);
     return { id, mediaType };
   }
   await mkdir(dir(userId), { recursive: true });
@@ -48,11 +64,12 @@ export async function saveImage(userId: string, buf: Buffer): Promise<{ id: stri
 /** Only the owner can read a file: the path is built from the signed-in user's id, never from the URL. */
 export async function readImage(userId: string, id: string): Promise<{ buf: Buffer; mediaType: ImageType } | null> {
   if (!ID.test(id)) return null;
-  if (blobEnabled()) {
+  const c = supa();
+  if (c) {
     try {
-      const r = await blobGet(blobPath(userId, id), { access: "private" });
-      if (!r || r.statusCode !== 200) return null;
-      const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
+      const r = await fetch(`${c.url}/storage/v1/object/authenticated/${c.bucket}/${objectPath(userId, id)}`, { headers: authHeaders(c.key) });
+      if (!r.ok) return null;
+      const buf = Buffer.from(await r.arrayBuffer());
       const mediaType = sniffImage(buf);
       return mediaType ? { buf, mediaType } : null;
     } catch {

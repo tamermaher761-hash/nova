@@ -629,7 +629,7 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
           const p = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { locationEnabled: true, lastLat: true, lastLon: true, lastPlace: true, locationAt: true } });
           if (!p?.locationEnabled || p.lastLat == null || p.lastLon == null) return { error: "no_location", hint: "Location sharing is off or not received yet — tell them to turn it on in Settings." };
           const origin = { lat: p.lastLat, lon: p.lastLon };
-          const saved = await db.savedPlace.findFirst({ where: { userId: ctx.userId, name: { contains: to.trim() } } });
+          const saved = await db.savedPlace.findFirst({ where: { userId: ctx.userId, name: { contains: to.trim(), mode: "insensitive" } } });
           const dest = saved ? { lat: saved.lat, lon: saved.lon, name: saved.name } : await geocodePlace(to, origin);
           if (!dest) return { error: "place_not_found", hint: "Couldn't find that place — ask for a clearer name or the area." };
           const [car, foot] = await Promise.all([routeBetween(origin, dest, "car"), routeBetween(origin, dest, "foot")]);
@@ -662,7 +662,7 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         safe(async () => {
           const words = query.split(/\s+/).filter((w) => w.length >= 2).slice(0, 3);
           const rows = await db.message.findMany({
-            where: { userId: ctx.userId, role: { in: ["USER", "ASSISTANT"] }, AND: words.map((w) => ({ content: { contains: w } })) },
+            where: { userId: ctx.userId, role: { in: ["USER", "ASSISTANT"] }, AND: words.map((w) => ({ content: { contains: w, mode: "insensitive" } })) },
             orderBy: { createdAt: "desc" },
             take: 8,
             select: { role: true, content: true, createdAt: true },

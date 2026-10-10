@@ -133,7 +133,7 @@ export async function searchEvents(ctx: ServiceContext, query: string, limit = 1
     where: {
       userId: ctx.userId,
       deletedAt: null,
-      OR: [{ title: { contains: q } }, { location: { contains: q } }, { description: { contains: q } }],
+      OR: [{ title: { contains: q, mode: "insensitive" } }, { location: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }],
     },
     orderBy: { startAt: "desc" },
     take: 50,

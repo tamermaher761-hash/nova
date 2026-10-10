@@ -8,7 +8,8 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
+    // Migrations need a DIRECT connection (Supabase's pooled one on port 6543 can't run them); the app itself uses DATABASE_URL.
     // process.env (not env()) so `prisma generate` works before .env exists.
-    url: process.env.DATABASE_URL ?? "file:./dev.db",
+    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/nova",
   },
 });
