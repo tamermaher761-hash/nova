@@ -1,0 +1,445 @@
+@import "tailwindcss" source(none);
+/* Scan only our own code (src/), never .next or node_modules. */
+@source "..";
+
+:root {
+  /* NOVA — one calm theme: black → grey → white. The only colour is a very light violet, reserved for NOVA itself. */
+  color-scheme: dark;
+  --background: #09090a;
+  --surface: #111112;
+  --raised: #17171a;
+  --foreground: #ecebe6; /* warm off-white */
+  --muted: #86857f;
+  --faint: #55544f;
+  --line: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --accent: #a597ff; /* restrained violet — only for NOVA / what you can act on */
+  --accent-ink: #0b0a12;
+  --danger: #e0897f;
+  --nova-h: 100dvh;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+textarea:focus-visible, input:focus-visible, select:focus-visible { outline: none; } /* their containers show focus */
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
+input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(0.6); }
+
+/* Eyebrow labels: small, wide-tracked, quiet */
+/* (no wide tracking: it breaks Arabic letter joining) */
+.eyebrow { font-size: 11.5px; letter-spacing: 0.02em; color: var(--muted); }
+
+/* ───────── Motion: short, soft, and off for people who ask for less ───────── */
+html { scroll-behavior: smooth; }
+
+@keyframes nova-pop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nova-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nova-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nova-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nova-page {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nova-drawer-in { from { transform: translateX(100%); } to { transform: none; } } /* RTL: drawer lives on the right */
+@keyframes nova-drawer-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes nova-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes nova-orb {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* Menus: they grow out of the corner they hang from, items rise one after another, and they leave the same way. */
+@keyframes nova-menu-in { from { opacity: 0; transform: translateY(-8px) scale(0.94); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes nova-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+.nova-menu-in { transform-origin: top left; animation: nova-menu-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+.nova-menu-out { transform-origin: top left; animation: nova-menu-out 0.17s cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
+.nova-menu-in > * { animation: nova-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-menu-in > *:nth-child(1) { animation-delay: 30ms; }
+.nova-menu-in > *:nth-child(2) { animation-delay: 70ms; }
+.nova-menu-in > *:nth-child(3) { animation-delay: 110ms; }
+.nova-menu-in > *:nth-child(4) { animation-delay: 150ms; }
+
+/* Things that appear together come in one after another. */
+.nova-stagger > * { animation: nova-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-stagger > *:nth-child(1) { animation-delay: 60ms; } .nova-stagger > *:nth-child(2) { animation-delay: 100ms; } .nova-stagger > *:nth-child(3) { animation-delay: 140ms; }
+.nova-stagger > *:nth-child(4) { animation-delay: 180ms; } .nova-stagger > *:nth-child(5) { animation-delay: 220ms; } .nova-stagger > *:nth-child(6) { animation-delay: 260ms; }
+.nova-stagger > *:nth-child(7) { animation-delay: 300ms; } .nova-stagger > *:nth-child(8) { animation-delay: 340ms; }
+
+/* Leaving a page: the old one fades and lifts away, the new one (nova-page) comes in. */
+.nova-pane.is-leaving > *:not([data-keep]) { opacity: 0; transform: translateY(-6px); transition: opacity 0.17s ease-in, transform 0.17s ease-in; pointer-events: none; }
+
+.nova-pop { animation: nova-pop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-rise { animation: nova-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-fade { animation: nova-fade 0.25s ease-out both; }
+.nova-fade-out { animation: nova-fade-out 0.2s ease-in both; }
+.nova-page { animation: nova-page 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-drawer-in { animation: nova-drawer-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-drawer-out { animation: nova-drawer-out 0.2s ease-in both; }
+.nova-orb { animation: nova-orb 3.2s ease-in-out infinite; }
+.nova-grow { transform-origin: right; animation: nova-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Tactile press feedback everywhere */
+a, button { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), a { transition-property: color, background-color, border-color, opacity, transform, box-shadow; transition-duration: 150ms; }
+button:not(:disabled):active { transform: scale(0.985); }
+
+/* Thin, theme-aware scrollbars */
+.nova-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .nova-pane.is-leaving > * { transition: none; opacity: 1; transform: none; }
+  .nova-menu-in, .nova-menu-out, .nova-menu-in > *, .nova-stagger > *, .nova-pop, .nova-rise, .nova-fade, .nova-fade-out, .nova-page, .nova-drawer-in, .nova-drawer-out, .nova-orb, .nova-grow { animation: none; }
+  button:not(:disabled):active { transform: none; }
+}
+
+/* ───────── Assistant Markdown: quiet, typographic — no cards, no boxes ───────── */
+.nova-md { font-size: 16px; line-height: 1.95; font-weight: 300; }
+.nova-md > * + * { margin-top: 1em; }
+.nova-md h1, .nova-md h2, .nova-md h3 { font-weight: 500; color: var(--foreground); margin-top: 1.7em; line-height: 1.5; letter-spacing: 0; }
+.nova-md h1 { font-size: 1.15em; } .nova-md h2 { font-size: 1.05em; } .nova-md h3 { font-size: 0.95em; color: var(--muted); }
+.nova-md h2:first-child, .nova-md h3:first-child { margin-top: 0; }
+.nova-md strong { font-weight: 500; color: var(--foreground); }
+/* Key words get a soft marker-pen underline, so what matters is found at a glance. */
+.nova-md :is(p, li, .nova-callout) strong { background: linear-gradient(transparent 62%, rgb(165 151 255 / 0.2) 62%); padding: 0 0.14em; margin: 0 -0.04em; border-radius: 2px; }
+.nova-md h2::before { content: ""; display: inline-block; width: 0.9em; height: 1px; background: var(--accent); vertical-align: 0.32em; margin-inline-end: 0.6em; }
+.nova-md ul, .nova-md ol { padding-inline-start: 1.4em; }
+.nova-md ul { list-style: none; }
+.nova-md ul > li { position: relative; }
+.nova-md ul > li::before { content: ""; position: absolute; inset-inline-start: -1em; top: 1em; width: 0.4em; height: 1px; background: var(--faint); }
+/* Numbered steps: a small ring around each number. */
+.nova-md ol { list-style: none; counter-reset: nova-n; padding-inline-start: 2.2em; }
+.nova-md ol > li { counter-increment: nova-n; position: relative; }
+.nova-md ol > li::before {
+  content: counter(nova-n); position: absolute; inset-inline-start: -2.2em; top: 0.62em; width: 1.55em; height: 1.55em; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); border-radius: 999px; font-size: 0.72em; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.nova-md li + li { margin-top: 0.45em; }
+.nova-md blockquote { border-inline-start: 1px solid var(--line-strong); padding: 0.1em 1em; color: var(--muted); background: linear-gradient(to left, rgb(255 255 255 / 0.03), transparent 70%); }
+.nova-md hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+.nova-md table { border-collapse: collapse; }
+.nova-md th, .nova-md td { border-bottom: 1px solid var(--line); padding: 0.5em 0.9em; text-align: start; }
+.nova-md th { font-weight: 400; color: var(--muted); font-size: 0.88em; }
+.nova-md pre code { background: none; padding: 0; font-family: ui-monospace, "Cascadia Code", Menlo, monospace; }
+
+/* Math (KaTeX): part of the sentence, not a box. LTR inside Arabic; display formulas sit centred with air around them. */
+.nova-md .katex { font-size: 1.06em; direction: ltr; unicode-bidi: isolate; color: var(--foreground); }
+.nova-md .katex-display { overflow-x: auto; overflow-y: hidden; margin: 1.3em 0; padding: 0.2em 0; direction: ltr; text-align: center; }
+.nova-md .katex-display > .katex { font-size: 1.18em; }
+
+/* Result / key idea / tip / warning lines (a line starting with ✅ 📌 💡 ⚠️ …): a hairline, a soft wash that melts away, and a tiny label — no boxes. */
+.nova-callout { --c: var(--muted); position: relative; padding: 0.7em 1.05em; border-inline-start: 2px solid var(--c); line-height: 1.9; background: linear-gradient(to left, color-mix(in srgb, var(--c) 9%, transparent), transparent 85%); }
+.nova-callout[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.15em; font-size: 0.72em; font-weight: 500; letter-spacing: 0.04em; color: var(--c); }
+.nova-callout-result { --c: var(--accent); color: var(--foreground); }
+.nova-callout-key { --c: var(--accent); color: var(--foreground); }
+.nova-callout-goal { --c: var(--accent); color: var(--foreground); }
+.nova-callout-tip { --c: var(--muted); color: var(--muted); font-size: 0.95em; }
+.nova-callout-note { --c: var(--faint); color: var(--muted); font-size: 0.95em; }
+.nova-callout-warn { --c: var(--danger); color: var(--foreground); }
+
+/* App shell */
+.nova-window { display: flex; min-height: 100dvh; }
+.nova-pane { display: flex; min-width: 0; flex: 1 1 0%; flex-direction: column; }
+
+/* Typing caret: a thin violet bar at the end of the last line while NOVA writes. */
+@keyframes nova-caret { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.nova-typing .nova-md > :last-child::after {
+  content: ""; display: inline-block; width: 2px; height: 1.05em; margin-inline-start: 4px; vertical-align: -0.18em;
+  background: var(--accent); border-radius: 1px; animation: nova-caret 1.05s steps(1) infinite; box-shadow: 0 0 9px rgb(165 151 255 / 0.65);
+}
+/* Every new block (paragraph, list, formula, table…) settles in softly as it is written. */
+@keyframes nova-block-in { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.nova-typing .nova-md > * { animation: nova-block-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .nova-typing .nova-md > :last-child::after { animation: none; } .nova-typing .nova-md > * { animation: none; } }
+
+/* ───────── Premium chat: presence, depth, motion ───────── */
+
+/* NOVA's presence mark — a small living orb (the only coloured thing in the app besides the accent). */
+.nova-mark {
+  display: inline-block; flex: none; border-radius: 999px;
+  background: radial-gradient(circle at 34% 30%, #ebe7ff 0%, #a597ff 46%, #4f3fc9 100%);
+  box-shadow: 0 0 10px rgb(165 151 255 / 0.5), inset 0 0 3px rgb(255 255 255 / 0.35);
+}
+.nova-mark.is-thinking { animation: nova-breathe 2.2s ease-in-out infinite; }
+@keyframes nova-breathe {
+  0%, 100% { transform: scale(0.88); box-shadow: 0 0 7px rgb(165 151 255 / 0.3), inset 0 0 3px rgb(255 255 255 / 0.3); }
+  50% { transform: scale(1.1); box-shadow: 0 0 20px rgb(165 151 255 / 0.75), inset 0 0 4px rgb(255 255 255 / 0.4); }
+}
+/* The big one on the welcome screen: a soft halo + a slowly turning ring. */
+.nova-hero { position: relative; display: grid; place-items: center; width: 84px; height: 84px; }
+.nova-hero::before {
+  content: ""; position: absolute; inset: -34px; border-radius: 999px; z-index: 0;
+  background: radial-gradient(circle, rgb(165 151 255 / 0.28) 0%, rgb(165 151 255 / 0.06) 45%, transparent 70%);
+  animation: nova-breathe-soft 5s ease-in-out infinite;
+}
+.nova-hero::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 999px; z-index: 0;
+  background: conic-gradient(from 0deg, transparent 0deg, rgb(165 151 255 / 0.55) 70deg, transparent 150deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  animation: nova-spin 9s linear infinite;
+}
+.nova-hero > .nova-mark { position: relative; z-index: 1; }
+@keyframes nova-breathe-soft { 0%, 100% { opacity: 0.7; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.05); } }
+@keyframes nova-spin { to { transform: rotate(360deg); } }
+
+/* "Thinking…" — text that shimmers instead of three dots. */
+.nova-shimmer {
+  background: linear-gradient(90deg, var(--faint) 0%, var(--foreground) 45%, var(--faint) 90%);
+  background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: nova-shimmer 2.4s linear infinite;
+}
+@keyframes nova-shimmer { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+
+/* The thinking row: the orb with a thin ring orbiting it. */
+.nova-think { display: flex; align-items: center; gap: 0.8rem; }
+.nova-think-orb { position: relative; display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
+.nova-think-orb::after {
+  content: ""; position: absolute; inset: 0; border-radius: 999px;
+  background: conic-gradient(from 0deg, transparent 0deg, rgb(165 151 255 / 0.75) 100deg, transparent 200deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  animation: nova-spin 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .nova-think-orb::after { animation: none; } }
+
+/* A breath of light at the top of the conversation, and edges that melt into the background. */
+.nova-ambient { position: relative; isolation: isolate; }
+.nova-ambient::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 340px; z-index: -1; pointer-events: none;
+  background: radial-gradient(640px 260px at 50% -60px, rgb(165 151 255 / 0.085), transparent 72%);
+}
+.nova-edges { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 30px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 30px), transparent 100%); }
+
+/* NOVA's turns carry a thin violet thread down the start edge. */
+.nova-thread { position: relative; padding-inline-start: 1.15rem; }
+.nova-thread::before {
+  content: ""; position: absolute; inset-block: 0.35rem; inset-inline-start: 0; width: 1px;
+  background: linear-gradient(to bottom, rgb(165 151 255 / 0.5), rgb(165 151 255 / 0.08) 70%, transparent);
+}
+
+/* The composer: one rounded surface; it lights up softly when you write. */
+.nova-composer {
+  position: relative; border-radius: 22px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.35); transition: border-color 0.3s, box-shadow 0.3s;
+}
+.nova-composer:focus-within { border-color: rgb(165 151 255 / 0.42); box-shadow: 0 0 0 4px rgb(165 151 255 / 0.07), 0 14px 48px rgb(0 0 0 / 0.5); }
+
+/* Code blocks & tables, a touch finer */
+.nova-code { border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface); overflow: hidden; }
+.nova-code > header { display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem 0.35rem 0.9rem; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--faint); direction: ltr; }
+.nova-code pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.nova-md tbody tr:nth-child(even) { background: rgb(255 255 255 / 0.018); }
+.nova-md { text-wrap: pretty; }
+
+/* ───────── Settings: chapters that rise into view, a living index, panels, springy switches ───────── */
+.nova-reveal { opacity: 0; transform: translateY(26px); transition: opacity 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.nova-reveal.is-in { opacity: 1; transform: none; }
+
+.nova-panel { border: 1px solid var(--line); border-radius: 1.25rem; background: color-mix(in srgb, var(--surface) 50%, transparent); transition: border-color 0.4s, box-shadow 0.4s; }
+.nova-panel:hover { border-color: var(--line-strong); }
+.nova-panel:focus-within { border-color: rgb(165 151 255 / 0.28); box-shadow: 0 0 0 4px rgb(165 151 255 / 0.04); }
+.nova-row { transition: background-color 0.3s; }
+.nova-row:hover { background: rgb(255 255 255 / 0.018); }
+
+.nova-switch { transition: background-color 0.35s, box-shadow 0.45s, --tw-ring-color 0.35s; }
+.nova-switch-thumb { transition: inset-inline-start 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s, transform 0.2s; }
+.nova-switch:active .nova-switch-thumb { transform: scaleX(1.18); }
+
+/* The avatar: the initial inside a ring that turns slowly. */
+.nova-avatar { position: relative; display: grid; place-items: center; width: 92px; height: 92px; flex: none; }
+.nova-avatar::before {
+  content: ""; position: absolute; inset: 0; border-radius: 999px;
+  background: conic-gradient(from 0deg, transparent 0deg, rgb(165 151 255 / 0.8) 90deg, transparent 200deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: nova-spin 7s linear infinite;
+}
+.nova-avatar > span {
+  display: grid; place-items: center; width: 78px; height: 78px; border-radius: 999px; font-size: 2rem; font-weight: 300; color: var(--foreground);
+  background: radial-gradient(circle at 35% 28%, rgb(165 151 255 / 0.2), var(--surface) 70%); border: 1px solid var(--line-strong);
+  box-shadow: 0 0 40px rgb(165 151 255 / 0.12);
+}
+
+/* The index: a violet marker slides to the chapter you are in. */
+.nova-snav { position: sticky; top: 5.5rem; align-self: start; }
+.nova-snav-list { position: relative; display: flex; flex-direction: column; gap: 2px; border-inline-start: 1px solid var(--line); }
+.nova-snav-mark { position: absolute; inset-inline-start: -1px; top: 0; width: 2px; height: 2.25rem; border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px rgb(165 151 255 / 0.6); transform: translateY(calc(var(--i, 0) * (2.25rem + 2px))); transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+.nova-snav-item { display: flex; align-items: center; gap: 0.7rem; height: 2.25rem; padding-inline: 1rem; font-size: 13.5px; font-weight: 300; color: var(--faint); transition: color 0.3s, transform 0.3s; }
+.nova-snav-item:hover { color: var(--foreground); transform: translateX(-3px); }
+.nova-snav-item[aria-current="true"] { color: var(--foreground); }
+@media (max-width: 1023px) {
+  .nova-snav { position: static; overflow-x: auto; margin-bottom: 0.5rem; scrollbar-width: none; }
+  .nova-snav-list { flex-direction: row; gap: 0.5rem; border: 0; }
+  .nova-snav-mark { display: none; }
+  .nova-snav-item { border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+  .nova-snav-item:hover { transform: none; }
+  .nova-snav-item[aria-current="true"] { border-color: rgb(165 151 255 / 0.4); background: rgb(165 151 255 / 0.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nova-reveal { opacity: 1; transform: none; transition: none; }
+  .nova-avatar::before { animation: none; }
+  .nova-snav-mark, .nova-switch, .nova-switch-thumb { transition: none; }
+}
+
+/* ───────── Pages: hero, badges, segmented tabs, lists that come in one by one ───────── */
+.nova-glow { isolation: isolate; }
+.nova-glow::before {
+  content: ""; position: absolute; inset: -4rem -3rem auto auto; width: 24rem; height: 14rem; z-index: -1; pointer-events: none; border-radius: 999px;
+  background: radial-gradient(closest-side, rgb(165 151 255 / 0.14), transparent); filter: blur(10px); animation: nova-breathe-soft 7s ease-in-out infinite;
+}
+.nova-badge { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.9rem; border: 1px solid var(--line-strong); color: var(--accent); background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: 0 0 24px rgb(165 151 255 / 0.1); }
+.nova-badge > svg { width: 1.15rem; height: 1.15rem; }
+.nova-badge-lg { width: 4.25rem; height: 4.25rem; border-radius: 1.3rem; }
+.nova-badge-lg > svg { width: 1.7rem; height: 1.7rem; }
+@keyframes nova-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+.nova-float { animation: nova-float 4.5s ease-in-out infinite; }
+
+/* A list whose items each rise a moment after the one before (set style="--i: index" on the item). */
+.nova-item { animation: nova-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.nova-lift { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.35s, box-shadow 0.35s; }
+.nova-lift:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: 0 18px 50px rgb(0 0 0 / 0.35); }
+
+/* Bars and rings that grow in. */
+@keyframes nova-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.nova-bar { transform-origin: bottom; animation: nova-grow-y 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes nova-check-pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+.nova-check-pop { animation: nova-check-pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Segmented tabs with a sliding pill (RTL: the first segment is on the right, so the pill moves left). */
+.nova-seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 0.25rem; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.nova-seg-pill { position: absolute; inset-block: 0.25rem; inset-inline-start: 0.25rem; width: calc((100% - 0.5rem) / var(--n)); border-radius: 999px; background: rgb(165 151 255 / 0.12); box-shadow: inset 0 0 0 1px rgb(165 151 255 / 0.28), 0 0 18px rgb(165 151 255 / 0.12); transform: translateX(calc(var(--i, 0) * -100%)); transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+.nova-seg-item { position: relative; z-index: 1; padding: 0.5rem 0.75rem; text-align: center; font-size: 13.5px; font-weight: 300; white-space: nowrap; color: var(--faint); transition: color 0.3s; }
+.nova-seg-item:hover { color: var(--foreground); }
+.nova-seg-item[aria-current="page"] { color: var(--foreground); }
+@media (prefers-reduced-motion: reduce) { .nova-glow::before, .nova-float, .nova-item, .nova-bar, .nova-check-pop { animation: none; } .nova-seg-pill, .nova-lift { transition: none; } }
+
+/* A wrong password shakes the message once. */
+@keyframes nova-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.nova-shake { animation: nova-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@media (prefers-reduced-motion: reduce) { .nova-shake { animation: none; } }
+
+/* ───────── Buttons: a gradient with a sweep of light, and a ghost with a gradient hairline ───────── */
+.nova-cta {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; overflow: hidden;
+  border-radius: 999px; font-size: 14px; font-weight: 400; white-space: nowrap; color: var(--accent-ink);
+  background: linear-gradient(135deg, #d2caff 0%, #a597ff 48%, #8473f5 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), 0 8px 28px rgb(165 151 255 / 0.32);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s;
+}
+.nova-cta::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: translateX(130%);
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.6) 50%, transparent 70%);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nova-cta:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3), 0 14px 44px rgb(165 151 255 / 0.5); }
+.nova-cta:hover::before { transform: translateX(-130%); }
+.nova-cta:active { transform: translateY(0) scale(0.97); }
+.nova-cta-arrow { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.nova-cta:hover .nova-cta-arrow { transform: translateX(-5px); }
+
+.nova-cta-ghost {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 999px; font-size: 14px; font-weight: 300; white-space: nowrap; color: var(--foreground);
+  border: 1px solid transparent;
+  background: linear-gradient(var(--background), var(--background)) padding-box, linear-gradient(135deg, rgb(165 151 255 / 0.6), rgb(255 255 255 / 0.08) 50%, rgb(165 151 255 / 0.3)) border-box;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s, color 0.3s;
+}
+.nova-cta-ghost:hover { transform: translateY(-2px); color: #fff; box-shadow: 0 10px 34px rgb(165 151 255 / 0.2); }
+.nova-cta-ghost:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .nova-cta, .nova-cta::before, .nova-cta-ghost, .nova-cta-arrow { transition: none; } }
+
+/* ───────── The end of the free messages: lines from the right become the card ───────── */
+.nova-wall { border-radius: 1.5rem; }
+.nova-wall-bg {
+  position: absolute; inset: 0; border-radius: inherit; opacity: 0; animation: nova-wall-fill 0.9s ease-out 1.15s both;
+  background: radial-gradient(60% 55% at 85% 0%, rgb(165 151 255 / 0.16), transparent 70%), color-mix(in srgb, var(--surface) 62%, transparent);
+  box-shadow: 0 30px 90px rgb(0 0 0 / 0.45), 0 0 80px rgb(165 151 255 / 0.07);
+}
+@keyframes nova-wall-fill { from { opacity: 0; } to { opacity: 1; } }
+
+/* the outline is drawn from the right edge (the svg is mirrored), clockwise, after the lines have arrived */
+.nova-wall-border { position: absolute; inset: 0; overflow: visible; transform: scaleX(-1); pointer-events: none; }
+.nova-wall-border rect {
+  x: 1px; y: 1px; width: calc(100% - 2px); height: calc(100% - 2px); stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 6px rgb(165 151 255 / 0.5));
+  animation: nova-wall-draw 1.5s cubic-bezier(0.65, 0, 0.25, 1) 0.55s forwards, nova-wall-settle 1.2s ease-out 2.1s forwards;
+}
+@keyframes nova-wall-draw { to { stroke-dashoffset: 0; } }
+@keyframes nova-wall-settle { to { stroke-opacity: 0.35; filter: drop-shadow(0 0 0 transparent); } }
+
+/* thin lines streak in from the right edge, each a little later and a little longer, then melt into the outline */
+.nova-wall-lines { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.nova-wall-lines span {
+  position: absolute; inset-inline-start: 0; width: 100%; height: 1px; top: calc(9% + var(--k) * 13.5%); opacity: 0; transform-origin: right center;
+  background: linear-gradient(to left, rgb(212 204 255 / 0), rgb(165 151 255 / 0.95) 18%, rgb(165 151 255 / 0.55) 62%, transparent);
+  animation: nova-wall-line 1.35s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--k) * 75ms) both;
+}
+.nova-wall-lines span:nth-child(odd) { width: 78%; inset-inline-start: 22%; }
+@keyframes nova-wall-line {
+  0% { opacity: 0; transform: translateX(105%) scaleX(0.25); }
+  30% { opacity: 1; }
+  65% { opacity: 1; transform: translateX(0) scaleX(1); }
+  100% { opacity: 0; transform: translateX(0) scaleX(1) scaleY(3); }
+}
+
+.nova-wall-body > * { animation: nova-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nova-wall-body > *:nth-child(1) { animation-delay: 1.3s; }
+.nova-wall-body > *:nth-child(2) { animation-delay: 1.4s; }
+.nova-wall-body > *:nth-child(3) { animation-delay: 1.5s; }
+.nova-wall-body > *:nth-child(4) { animation-delay: 1.62s; }
+@media (prefers-reduced-motion: reduce) {
+  .nova-wall-bg, .nova-wall-body > *, .nova-wall-lines span { animation: none; opacity: 1; }
+  .nova-wall-lines { display: none; }
+  .nova-wall-border rect { animation: none; stroke-dashoffset: 0; stroke-opacity: 0.35; }
+}
+
+/* ── Credits ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+@keyframes nova-tick { from { opacity: 0; transform: translateY(-55%); } to { opacity: 1; transform: none; } }
+.nova-tick { display: inline-block; animation: nova-tick 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes nova-pill-pulse { from { box-shadow: 0 0 0 0 rgb(165 151 255 / 0.4); } to { box-shadow: 0 0 0 12px rgb(165 151 255 / 0); } }
+.nova-pill-low { animation: nova-pill-pulse 2.6s ease-out infinite; }
+@keyframes nova-ring-drain { from { stroke-dashoffset: 0; } to { stroke-dashoffset: var(--c); } }
+.nova-ring-drain { stroke-dashoffset: var(--c); animation: nova-ring-drain 1.6s cubic-bezier(0.5, 0, 0.2, 1) 0.2s both; }
+/* A light running around the edge of the locked message box. */
+.nova-lock { position: relative; overflow: hidden; background: rgb(255 255 255 / 0.08); }
+.nova-lock::before {
+  content: ""; position: absolute; inset: -120%; background: conic-gradient(from 0deg, transparent 0 68%, rgb(165 151 255 / 0.7) 84%, transparent 100%);
+  animation: nova-spin 5s linear infinite;
+}
+.nova-lock > * { position: relative; }
+@keyframes nova-bar-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nova-bar-fill { transform-origin: right; animation: nova-bar-fill 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both; }
+@media (prefers-reduced-motion: reduce) { .nova-tick, .nova-pill-low, .nova-ring-drain, .nova-lock::before, .nova-bar-fill { animation: none; } .nova-ring-drain { stroke-dashoffset: var(--c); } }
+@keyframes nova-wrench { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-16deg); } 55% { transform: rotate(10deg); } }
+.nova-wrench { animation: nova-wrench 2.8s ease-in-out infinite; transform-origin: 70% 70%; }
+@media (prefers-reduced-motion: reduce) { .nova-wrench { animation: none; } }

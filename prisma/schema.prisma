@@ -1,0 +1,884 @@
+// =============================================================================
+// NOVA — Proactive Personal AI Assistant
+// Database schema (SQLite for now → PostgreSQL later, Prisma 7)
+//
+// Conventions:
+//   • Every user-owned table has `userId` + an index starting with userId.
+//     All queries in the service layer MUST filter by userId (user isolation).
+//   • All instants are stored in UTC (Prisma DateTime). Never local time.
+//     The user's IANA timezone lives in UserPreference.timezone; events also
+//     keep the timezone they were created in (needed for recurrence & DST).
+//   • Soft delete (`deletedAt`) on things the user can "undo" or that the
+//     activity log / follow-ups still reference.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum EventStatus {
+  SCHEDULED
+  CONFIRMED // user confirmed via a follow-up
+  CANCELLED
+  COMPLETED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  // NOTE: "OVERDUE" is derived (dueAt < now && status != COMPLETED), not stored,
+  // so it can never drift out of sync with the clock.
+}
+
+enum ReminderStatus {
+  ACTIVE
+  FIRED
+  DISMISSED
+  CANCELLED
+}
+
+enum GoalStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ABANDONED
+}
+
+enum MemoryStatus {
+  PROPOSED // AI suggested it, waiting for user consent
+  ACTIVE
+  ARCHIVED
+}
+
+enum MemoryCategory {
+  PREFERENCE
+  ROUTINE
+  FACT
+  GOAL
+  RELATIONSHIP
+  OTHER
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM // proactive messages written by the scheduler (follow-ups, briefings)
+  TOOL
+}
+
+enum FollowUpKind {
+  CONFIRMATION // "is the appointment still on?"
+  REMINDER // "tomorrow at 2 PM you have…"
+  PRE_EVENT // "your appointment is in 2 hours"
+  TASK_DUE // "task X is due today"
+  CUSTOM_REMINDER // created by an explicit user Reminder
+  DAILY_BRIEFING
+  WEEKLY_REVIEW
+}
+
+enum FollowUpStatus {
+  PENDING // scheduled, not yet sent
+  PROCESSING // claimed by a worker (lease)
+  SENT // delivered, waiting for a reply (if expectsResponse)
+  USER_RESPONDED // reply received, agent is acting on it
+  NO_RESPONSE // response window elapsed
+  RESOLVED // terminal: done
+  CANCELLED // terminal: source changed / deleted / superseded
+  EXPIRED // terminal: too late to be useful
+  FAILED // terminal: delivery failed after max attempts
+}
+
+enum NotificationChannel {
+  IN_APP
+  WEB_PUSH
+  EMAIL
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SUPPRESSED // blocked by quiet hours / budget / user settings
+}
+
+enum PendingActionStatus {
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
+enum ConfirmationMode {
+  ALWAYS_ASK // ask before every write
+  SMART // ask only for destructive / major actions (default)
+  MINIMAL // ask only for deletes
+}
+
+enum EntityType {
+  EVENT
+  TASK
+  REMINDER
+  GOAL
+  MILESTONE
+  NOTE
+  MEMORY
+  FOLLOW_UP
+  CONVERSATION
+  PREFERENCE
+}
+
+enum ActorType {
+  USER // via UI
+  AI // via agent tool call
+  SYSTEM // scheduler / jobs
+}
+
+enum Source {
+  MANUAL
+  AI_CHAT
+  SYSTEM
+}
+
+// -----------------------------------------------------------------------------
+// Auth (Better Auth core tables — field names must match Better Auth)
+// -----------------------------------------------------------------------------
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  /** Set by an admin: the person can't use the app until it is cleared. */
+  suspendedAt     DateTime?
+  suspendedReason String?
+
+  sessions          Session[]
+  accounts          Account[]
+  preference        UserPreference?
+  conversations     Conversation[]
+  messages          Message[]
+  events            Event[]
+  tasks             Task[]
+  reminders         Reminder[]
+  goals             Goal[]
+  goalMilestones    GoalMilestone[]
+  notes             Note[]
+  memories          Memory[]
+  followUps         FollowUp[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  savedPlaces       SavedPlace[]
+  locationVisits    LocationVisit[]
+  activitySegments  ActivitySegment[]
+  billing           Billing?
+  creditUsage       CreditUsage[]
+  paymentRequests   PaymentRequest[]
+  billingEvents     BillingEvent[]
+  llmUsage          LlmUsage[]
+  pendingActions    PendingAction[]
+  activities        Activity[]
+  focusSessions     FocusSession[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String? // hashed by Better Auth (email/password provider)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// -----------------------------------------------------------------------------
+// Preferences (1:1 with User — "Profile" + settings live here)
+// -----------------------------------------------------------------------------
+
+model UserPreference {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  timezone     String @default("UTC") // IANA, e.g. "Asia/Amman"
+  locale       String @default("ar") // UI + AI reply language
+  weekStartsOn Int    @default(6) // 0=Sun … 6=Sat (Jordan: Saturday)
+
+  // Working hours used by "What should I do now?" and slot-finding.
+  workdayStartMinute Int @default(540) // 09:00
+  workdayEndMinute   Int @default(1260) // 21:00
+
+  // Quiet hours: no proactive pushes in this window (minutes from local midnight).
+  quietHoursEnabled     Boolean @default(true)
+  quietHoursStartMinute Int     @default(1380) // 23:00
+  quietHoursEndMinute   Int     @default(480) // 08:00
+
+  // Anti-spam budget for proactive (non-user-initiated) notifications.
+  maxProactivePerDay         Int @default(8)
+  minMinutesBetweenProactive Int @default(30)
+
+  // Default follow-up offsets for events, in minutes before start.
+  confirmationOffsetMinutes Int  @default(4320) // 3 days
+  eventReminderOffsets      Json @default("[1440,120]") // 1 day, 2 hours
+
+  channelInApp   Boolean @default(true)
+  channelWebPush Boolean @default(false)
+  channelEmail   Boolean @default(false)
+
+  dailyBriefingEnabled Boolean @default(true)
+  dailyBriefingMinute  Int     @default(480) // 08:00 local
+  weeklyReviewEnabled  Boolean @default(true)
+
+  confirmationMode   ConfirmationMode @default(SMART)
+  memoryEnabled      Boolean          @default(true)
+  customInstructions String? // "how to talk to me / what to know about me" — the user's own words, added to NOVA's instructions
+  assistantName      String? // what the user calls their AI (null = NOVA)
+  // NOVA 2 — companion
+  autoMemory         Boolean          @default(true) // save durable facts automatically (still listed & deletable on the Memory page)
+  locationEnabled    Boolean          @default(false) // user opted in to sharing GPS
+  activityEnabled    Boolean          @default(false) // movement tracking (steps, walking / driving) while the app is open
+  locationHistory    Boolean          @default(false) // also keep a diary of places visited (auto-deleted after 60 days)
+  lastLat            Float?
+  lastLon            Float?
+  lastPlace          String? // reverse-geocoded, e.g. "عمّان، الأردن"
+  locationAt         DateTime?
+  styleProfile       String? // how the user writes, learned from their messages
+  styleUpdatedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_preference")
+}
+
+// -----------------------------------------------------------------------------
+// Conversations
+// -----------------------------------------------------------------------------
+
+model Conversation {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String?
+  summary         String? // rolling summary of older messages (short-term context compression)
+  summarizedUntil DateTime? // messages up to here are folded into `summary`
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  archivedAt      DateTime?
+  /// Pinned chats stay at the top of the list.
+  pinnedAt        DateTime?
+
+  messages       Message[]
+  pendingActions PendingAction[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("conversation")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role    MessageRole
+  content String
+  // Structured parts: tool calls, tool results, confirmation cards, etc.
+  parts   Json?
+
+  // If this message is a proactive follow-up (role=SYSTEM) — lets the agent know
+  // which follow-up a reply is answering.
+  followUpId String?
+  followUp   FollowUp? @relation(fields: [followUpId], references: [id], onDelete: SetNull)
+
+  model      String? // LLM model id used (for debugging / cost tracking)
+  tokenCount Int?
+  createdAt  DateTime @default(now())
+
+  memoriesSourced Memory[] @relation("MemorySourceMessage")
+
+  @@index([conversationId, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("message")
+}
+
+// -----------------------------------------------------------------------------
+// Core planning entities
+// -----------------------------------------------------------------------------
+
+model Event {
+  id          String  @id @default(cuid())
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  location    String?
+  category    String? // "medical", "university", "work", …
+
+  startAt  DateTime
+  endAt    DateTime?
+  allDay   Boolean   @default(false)
+  timezone String // IANA tz the event was defined in
+
+  // Recurrence (RFC 5545 RRULE, e.g. "FREQ=WEEKLY;BYDAY=SU"). Expanded at read time.
+  rrule              String?
+  recurrenceEnd      DateTime?
+  // Overrides of single occurrences of a recurring event point to the parent.
+  parentEventId      String?
+  parentEvent        Event?    @relation("EventOccurrences", fields: [parentEventId], references: [id], onDelete: Cascade)
+  overrides          Event[]   @relation("EventOccurrences")
+  originalOccurrence DateTime?
+
+  priority Priority    @default(MEDIUM)
+  status   EventStatus @default(SCHEDULED)
+  source   Source      @default(MANUAL)
+
+  // Per-event follow-up switch (e.g. "don't remind me about this").
+  followUpsEnabled Boolean @default(true)
+  // Bumped on every time change; follow-ups carry the version they were built for.
+  scheduleVersion  Int     @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  reminders Reminder[]
+  followUps FollowUp[]
+
+  @@index([userId, startAt])
+  @@index([userId, deletedAt, startAt])
+  @@map("event")
+}
+
+model Task {
+  id          String  @id @default(cuid())
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  category    String?
+  tags        Json    @default("[]") // string[]
+
+  priority         Priority   @default(MEDIUM)
+  status           TaskStatus @default(TODO)
+  dueAt            DateTime?
+  dueHasTime       Boolean    @default(false) // "tomorrow" vs "tomorrow 5 PM"
+  estimatedMinutes Int?
+  rrule            String?
+  completedAt      DateTime?
+  source           Source     @default(MANUAL)
+
+  goalId      String?
+  goal        Goal?          @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  milestoneId String?
+  milestone   GoalMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  reminders     Reminder[]
+  followUps     FollowUp[]
+  focusSessions FocusSession[]
+
+  @@index([userId, status, dueAt])
+  @@index([userId, goalId])
+  @@map("task")
+}
+
+// A user-requested reminder ("remind me in a week to call my uncle").
+// Owned by the user; the actual delivery is scheduled as a FollowUp.
+model Reminder {
+  id       String         @id @default(cuid())
+  userId   String
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message  String
+  remindAt DateTime
+  rrule    String?
+  status   ReminderStatus @default(ACTIVE)
+  source   Source         @default(MANUAL)
+
+  eventId String?
+  event   Event?  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  taskId  String?
+  task    Task?   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  followUps FollowUp[]
+
+  @@index([userId, status, remindAt])
+  @@map("reminder")
+}
+
+model Goal {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  why         String? // motivation, used by the AI when nudging
+  status      GoalStatus @default(ACTIVE)
+  startDate   DateTime   @default(now())
+  targetDate  DateTime?
+  // Cached progress 0–100, recomputed from milestones/tasks on change.
+  progress    Int        @default(0)
+  source      Source     @default(MANUAL)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  milestones GoalMilestone[]
+  tasks      Task[]
+
+  @@index([userId, status])
+  @@map("goal")
+}
+
+model GoalMilestone {
+  id          String    @id @default(cuid())
+  userId      String // denormalised for isolation checks without a join
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goalId      String
+  goal        Goal      @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  order       Int
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tasks Task[]
+
+  @@index([goalId, order])
+  @@index([userId])
+  @@map("goal_milestone")
+}
+
+model Note {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  content   String
+  tags      Json      @default("[]") // string[]
+  pinned    Boolean   @default(false)
+  source    Source    @default(MANUAL)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("note")
+}
+
+// Long-term memory. Only becomes ACTIVE after explicit user consent.
+model Memory {
+  id       String         @id @default(cuid())
+  userId   String
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content  String // "Prefers studying at night"
+  category MemoryCategory @default(OTHER)
+  reason   String? // why NOVA proposed saving it (shown on the Memory page)
+  status   MemoryStatus   @default(PROPOSED)
+
+  sourceMessageId String?
+  sourceMessage   Message? @relation("MemorySourceMessage", fields: [sourceMessageId], references: [id], onDelete: SetNull)
+
+  confirmedAt DateTime?
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@map("memory")
+}
+
+// -----------------------------------------------------------------------------
+// Proactive engine
+// -----------------------------------------------------------------------------
+
+// One scheduled proactive action. The scheduler only ever reads this table.
+model FollowUp {
+  id     String         @id @default(cuid())
+  userId String
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind   FollowUpKind
+  status FollowUpStatus @default(PENDING)
+
+  // Polymorphic source (exactly one set, or none for briefings/reviews).
+  eventId    String?
+  event      Event?    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  taskId     String?
+  task       Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  reminderId String?
+  reminder   Reminder? @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+
+  scheduledAt   DateTime // when it SHOULD fire (UTC)
+  notAfter      DateTime? // useless after this → EXPIRED
+  sourceVersion Int       @default(1) // = Event.scheduleVersion at creation
+
+  expectsResponse  Boolean   @default(false)
+  responseDeadline DateTime?
+  attempts         Int       @default(0)
+  maxAttempts      Int       @default(2)
+
+  // Worker lease (crash-safe processing).
+  lockedAt DateTime?
+  lockedBy String?
+
+  // Idempotency: one follow-up per (source, kind, offset, version).
+  dedupeKey String @unique
+
+  sentAt      DateTime?
+  respondedAt DateTime?
+  resolvedAt  DateTime?
+  outcome     String? // "confirmed" | "rescheduled" | "cancelled" | …
+  lastError   String?
+  payload     Json? // extra data for the message template
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages      Message[]
+  notifications Notification[]
+
+  @@index([status, scheduledAt]) // the scheduler's hot query
+  @@index([userId, status])
+  @@index([eventId])
+  @@map("follow_up")
+}
+
+// One delivery attempt on one channel.
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   NotificationChannel
+  status    NotificationStatus  @default(QUEUED)
+  title     String
+  body      String
+  url       String? // deep link inside the app
+  proactive Boolean             @default(true) // counts against the anti-spam budget
+
+  followUpId String?
+  followUp   FollowUp? @relation(fields: [followUpId], references: [id], onDelete: SetNull)
+
+  error     String?
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+  @@map("notification")
+}
+
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@map("push_subscription")
+}
+
+// An AI-proposed action that needs the user's explicit confirmation.
+// The model never "confirms" by itself — the server executes the stored,
+// already-validated tool call only after the user clicks Confirm.
+model PendingAction {
+  id             String              @id @default(cuid())
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String?
+  conversation   Conversation?       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  toolName       String
+  args           Json // validated tool arguments
+  summary        String // human-readable: "Delete event 'Doctor' on Sun 2 PM"
+  status         PendingActionStatus @default(AWAITING_CONFIRMATION)
+  result         Json?
+  expiresAt      DateTime
+  decidedAt      DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@index([userId, status])
+  @@map("pending_action")
+}
+
+// -----------------------------------------------------------------------------
+// Activity log & focus sessions
+// -----------------------------------------------------------------------------
+
+// Append-only audit trail → Activity Timeline + data for weekly insights.
+model Activity {
+  id         String     @id @default(cuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actor      ActorType
+  action     String // "event.created", "event.rescheduled", "task.completed", …
+  entityType EntityType
+  entityId   String
+  summary    String // "Changed appointment from 2 PM → 4 PM"
+  changes    Json? // { startAt: { from, to } }
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, entityType, entityId])
+  @@map("activity")
+}
+
+model FocusSession {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId         String?
+  task           Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  plannedMinutes Int
+  startedAt      DateTime
+  endedAt        DateTime?
+  completed      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, startedAt(sort: Desc)])
+  @@map("focus_session")
+}
+
+// A place the user named ("البيت", "الجامعة") — visits near it get that name.
+model SavedPlace {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  lat       Float
+  lon       Float
+  radiusM   Int      @default(150)
+  createdAt DateTime @default(now())
+
+  visits LocationVisit[]
+
+  @@index([userId])
+  @@map("saved_place")
+}
+
+// One stay at one place (consecutive GPS points within ~150 m are merged into a visit).
+model LocationVisit {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lat        Float
+  lon        Float
+  place      String? // reverse-geocoded area
+  placeId    String?
+  savedPlace SavedPlace? @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  arrivedAt  DateTime
+  lastSeenAt DateTime
+
+  @@index([userId, arrivedAt])
+  @@map("location_visit")
+}
+
+// A stretch of one kind of movement (still / walking / running / vehicle), sent by the phone while the app is open.
+model ActivitySegment {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode        String // still | walking | running | vehicle
+  startAt     DateTime
+  endAt       DateTime
+  steps       Int      @default(0)
+  distanceM   Int      @default(0)
+  maxSpeedKmh Int      @default(0)
+  startLat    Float?
+  startLon    Float?
+  endLat      Float?
+  endLon      Float?
+  stepSource  String? // sensor | gps (estimated from distance)
+
+  @@index([userId, startAt])
+  @@map("activity_segment")
+}
+
+// Who pays for what. FREE unless `proUntil` is in the future; `packCredits` are bought extra messages that never reset.
+model Billing {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proUntil    DateTime?
+  packCredits Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("billing")
+}
+
+// Credits used per local day (the daily allowance resets by itself: a new day is a new row).
+model CreditUsage {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    String // YYYY-MM-DD in the user's timezone
+  used   Int    @default(0)
+
+  @@unique([userId, day])
+  @@map("credit_usage")
+}
+
+// «I paid, please activate»: the person asks, the owner checks the transfer and approves.
+model PaymentRequest {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The invoice photo the customer uploaded (an id in their uploads folder).
+  receiptId String?
+  kind      String // PRO_MONTH | PACK_S | PACK_L
+  amountUsd Float
+  method    String? // CliQ, wallet, bank…
+  reference String? // the transfer reference / sender name the person typed
+  note      String?
+  status    String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+  decidedBy String?
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("payment_request")
+}
+
+// Money in (and gifts, at 0): the owner's revenue ledger.
+model BillingEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // pro_month | pack | gift
+  amountUsd Float    @default(0)
+  credits   Int      @default(0)
+  days      Int      @default(0)
+  source    String // manual | admin_grant | provider
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
+  @@map("billing_event")
+}
+
+// One row per LLM request (chat step or background learning): counts only, never message text.
+model LlmUsage {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turnId          String // every request caused by one user message shares it
+  kind            String // chat | chat_retry | memory_extraction | style_profile | summary_fold
+  model           String
+  step            Int?
+  inputTokens     Int
+  cachedTokens    Int
+  uncachedTokens  Int
+  outputTokens    Int
+  reasoningTokens Int
+  totalTokens     Int
+  toolCalls       Int
+  latencyMs       Int
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([turnId])
+  @@map("llm_usage")
+}
+
+/// Settings an admin changes while the app runs (they win over the .env defaults).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("app_setting")
+}
+
+/// Everything an admin did, so there is always an answer to «who changed that».
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  target    String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("audit_log")
+}

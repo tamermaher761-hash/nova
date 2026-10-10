@@ -1,0 +1,789 @@
+import "server-only";
+import { tool } from "ai";
+import { z } from "zod";
+import type { ConfirmationMode } from "@/generated/prisma/enums";
+import { NotFoundError, ValidationError } from "@/server/errors";
+import type { ServiceContext } from "@/server/services/context";
+import * as events from "@/server/services/event.service";
+import * as tasks from "@/server/services/task.service";
+import * as reminders from "@/server/services/reminder.service";
+import { resolveFollowUp } from "@/server/followups/dispatcher";
+import * as memory from "@/server/services/memory.service";
+import * as goals from "@/server/services/goal.service";
+import type { GoalDTO } from "@/server/services/goal.service";
+import { findFreeSlots, whatNow } from "@/server/planning/planner";
+import { endOfLocalDayUtc, localDayRange, localToUtc } from "@/lib/time";
+import { DateTime } from "luxon";
+import { db } from "@/server/db/client";
+import { calculate } from "./calc";
+import { directionsUrl, findNearby, searchOnMapsUrl } from "@/server/companion/places";
+import { activityForDay, currentActivity, tripsForDay } from "@/server/companion/activity";
+import { env } from "@/lib/env";
+import { MIN_VISIT_MS, deletePlace, distanceM, geocodeCity, geocodePlace, getWeather, routeBetween, savePlaceHere, visitsBetween } from "@/server/companion/location";
+import type { Card } from "@/lib/format/when";
+import { SHORT_ID, shortId } from "./context-select";
+import { EXECUTORS, createPendingAction, needsConfirmation, type ActionName } from "./actions";
+
+/**
+ * The agent's tool belt. Rules enforced HERE, not in the prompt:
+ *  • userId comes from `ctx` (session) — tools have no user parameter.
+ *  • All dates are LOCAL ("YYYY-MM-DD" + "HH:mm") and converted server-side.
+ *  • Writes go through EXECUTORS; risky ones become PendingActions that only a
+ *    user click can execute.
+ */
+
+// Plain strings (no regex in the schema → ~15 fewer tokens per date/time field, on every request). The services validate and
+// answer with {error:"invalid_input"} when the model sends something that isn't a real date/time.
+const DATE = z.string().describe("YYYY-MM-DD");
+const TIME = z.string().describe("HH:mm");
+const PRIORITY = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
+
+const compactEvent = (e: events.EventDTO) => ({
+  id: e.id,
+  title: e.title,
+  start: e.start.time ? `${e.start.date} ${e.start.time}` : `${e.start.date} (all day)`,
+  end: e.end ? (e.end.time ? `${e.end.date} ${e.end.time}` : e.end.date) : null,
+  location: e.location,
+  status: e.status,
+});
+const compactTask = (t: tasks.TaskDTO) => ({
+  id: t.id,
+  title: t.title,
+  due: t.dueLocal ? (t.dueLocal.time ? `${t.dueLocal.date} ${t.dueLocal.time}` : t.dueLocal.date) : null,
+  priority: t.priority,
+  status: t.effectiveStatus,
+  estimated_minutes: t.estimatedMinutes,
+});
+
+/** Domain errors → structured results the model can react to (ask / retry). */
+async function safe<T>(fn: () => Promise<T>) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ValidationError) return { error: "invalid_input", details: e.fieldErrors };
+    if (e instanceof NotFoundError) return { error: "not_found", hint: "Search first to get a valid id." };
+    console.error("[ai-tool] failed", e);
+    return { error: "internal_error" };
+  }
+}
+
+/** "الأحد 11 أكتوبر، 2:00 م" for confirmation cards. */
+function human(date: string, time: string | null, locale: "ar" | "en" = "ar") {
+  const d = DateTime.fromISO(time ? `${date}T${time}` : date).setLocale(locale);
+  return d.toFormat(time ? (locale === "ar" ? "cccc d LLLL، h:mm a" : "cccc d LLLL, h:mm a") : "cccc d LLLL");
+}
+
+type Loc = { date?: string | null; time?: string | null } | null | undefined;
+const PRIORITY_AR: Record<string, string> = { LOW: "عادية", MEDIUM: "", HIGH: "مهم", URGENT: "عاجلة" };
+
+/** Structured card the chat UI renders for a finished write (dates stay local; the UI formats them). */
+function buildCard(action: ActionName, args: Record<string, unknown>, data: unknown): Card | undefined {
+  const d = (data ?? {}) as { title?: string; message?: string; content?: string; location?: string | null };
+  const meta: string[] = [];
+  if (action === "create_event" || action === "update_event") {
+    const s = args.start as Loc;
+    if (!d.title) return undefined;
+    if (d.location) meta.push(`📍 ${d.location}`);
+    return { kind: "event", verb: action === "create_event" ? "أضفت" : "عدّلت", title: d.title, date: s?.date, time: s?.time, meta };
+  }
+  if (action === "create_task" || action === "update_task") {
+    const due = args.due as Loc;
+    if (!d.title) return undefined;
+    const p = PRIORITY_AR[String(args.priority ?? "")];
+    if (p) meta.push(p);
+    if (typeof args.estimatedMinutes === "number") meta.push(`~${args.estimatedMinutes} د`);
+    return { kind: "task", verb: action === "create_task" ? "أضفت" : "عدّلت", title: d.title, date: due?.date, time: due?.time, meta };
+  }
+  if (action === "create_reminder") {
+    const at = args.at as Loc;
+    return d.message ? { kind: "reminder", verb: "ضبطت", title: d.message, date: at?.date, time: at?.time } : undefined;
+  }
+  if (action === "create_goal" || action === "complete_milestone" || action === "set_goal_status") {
+    const g = data as GoalDTO | undefined;
+    if (!g?.title) return undefined;
+    if (g.daysLeft !== null && g.daysLeft >= 0) meta.push(`⏳ باقي ${g.daysLeft} يوم`);
+    if (g.tasks.total) meta.push(`${g.tasks.total} مهام`);
+    return {
+      kind: "goal",
+      verb: action === "create_goal" ? "حطّيت" : "حدّثت",
+      title: g.title,
+      date: g.targetDate,
+      time: null,
+      meta,
+      progress: g.progress,
+      steps: action === "create_goal" ? g.milestones.map((m) => m.title) : undefined,
+    };
+  }
+  if (action === "save_memory") return d.content ? { kind: "memory", verb: "حفظت", title: d.content } : undefined;
+  return undefined;
+}
+
+function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; confirmationMode: ConfirmationMode; autoMemory?: boolean }) {
+  const now = () => ctx.now ?? new Date();
+
+  /** Run now, or park as a PendingAction the user must approve in the UI. */
+  async function perform(action: ActionName, args: Record<string, unknown>, summary: string, policy: { userAsked?: boolean } = {}) {
+    if (needsConfirmation(action, opts.confirmationMode, policy)) {
+      const pa = await createPendingAction(ctx, opts.conversationId, action, args, summary);
+      return {
+        status: "needs_confirmation",
+        pending_action_id: pa.id,
+        summary,
+        instruction: "A confirm button is shown to the user. Do NOT claim it is done. Ask them to confirm.",
+      };
+    }
+    const r = await EXECUTORS[action](ctx, args);
+    return { status: "done", message: r.text, card: buildCard(action, args, r.data) };
+  }
+
+  return {
+    get_agenda: tool({
+      description:
+        "Events + tasks for a local date range (inclusive): agenda questions, planning, finding ids.",
+      inputSchema: z.object({ from_date: DATE, to_date: DATE.optional() }),
+      execute: ({ from_date, to_date }) =>
+        safe(async () => {
+          const from = localToUtc(from_date, null, ctx.timezone);
+          const to = endOfLocalDayUtc(to_date ?? from_date, ctx.timezone);
+          if (!from.ok || !to) throw new ValidationError("bad range", { from_date: "invalid" });
+          const evs = await events.listEvents(ctx, { from: from.utc, to });
+          const open = await tasks.listTasks(ctx, "all");
+          const { start: todayStart } = localDayRange(ctx.timezone, now());
+          const inRange = open.filter((t) => t.dueAt && new Date(t.dueAt) >= from.utc && new Date(t.dueAt) <= to);
+          const overdue = from.utc <= now() ? open.filter((t) => t.effectiveStatus === "OVERDUE" && new Date(t.dueAt!) < todayStart) : [];
+          return {
+            events: evs.map(compactEvent),
+            tasks_due: inRange.map(compactTask),
+            overdue_tasks: overdue.map(compactTask),
+            undated_open_tasks: open.filter((t) => !t.dueAt).slice(0, 10).map(compactTask),
+          };
+        }),
+    }),
+
+    search_events: tool({
+      description: "Find events by words in title/location/notes (e.g. 'الدكتور'). Returns upcoming first.",
+      inputSchema: z.object({ query: z.string().min(1).max(100) }),
+      execute: ({ query }) => safe(async () => ({ events: (await events.searchEvents(ctx, query)).slice(0, 15).map(compactEvent) })),
+    }),
+
+    create_event: tool({
+      description:
+        "Create a calendar event (appointment, lecture, exam, meeting, trip…). Use time=null for all-day. If the result is possible_duplicate or in_the_past, ask the user before retrying with the matching allow_* flag.",
+      inputSchema: z.object({
+        title: z.string().min(1).max(200).describe("Short title in the user's language, e.g. 'موعد عند الدكتور'"),
+        date: DATE,
+        time: TIME.nullable(),
+        end_date: DATE.optional(),
+        end_time: TIME.optional(),
+        duration_minutes: z.number().int().min(5).max(10080).optional(),
+        location: z.string().max(200).optional(),
+        description: z.string().max(2000).optional(),
+        priority: PRIORITY.optional(),
+        allow_duplicate: z.boolean().optional(),
+        allow_past: z.boolean().optional(),
+      }),
+      execute: (i) =>
+        safe(async () => {
+          const args = {
+            title: i.title,
+            start: { date: i.date, time: i.time },
+            end: i.end_date || i.end_time ? { date: i.end_date ?? i.date, time: i.end_time ?? null } : null,
+            durationMinutes: i.duration_minutes ?? null,
+            location: i.location,
+            description: i.description,
+            priority: i.priority,
+          };
+          const { startAt } = events.previewEventTimes(ctx, args); // validates + converts tz
+          if (!i.allow_past && startAt < now()) return { status: "in_the_past", start: `${i.date} ${i.time ?? ""}`.trim() };
+          if (!i.allow_duplicate) {
+            const dup = await events.findPossibleDuplicate(ctx, i.title, startAt);
+            if (dup) return { status: "possible_duplicate", existing: compactEvent(dup) };
+          }
+          // Smart check: does it clash with something already on the calendar?
+          const { endAt } = events.previewEventTimes(ctx, args);
+          const clashes = i.time
+            ? (await events.listEvents(ctx, { from: startAt, to: endAt ?? new Date(startAt.getTime() + 3_600_000) })).filter((e) => !e.allDay)
+            : [];
+          const res = await perform("create_event", args, `إضافة موعد: ${i.title} — ${human(i.date, i.time, ctx.locale)}`);
+          if (!clashes.length) return res;
+          if ("card" in res && res.card) res.card.meta = [...(res.card.meta ?? []), `⚠️ بيتعارض مع: ${clashes.map((c) => c.title).join("، ")}`];
+          return { ...res, conflicts: clashes.map(compactEvent), note: "Created, but it overlaps these events — tell the user briefly and offer to move one." };
+        }),
+    }),
+
+    update_event: tool({
+      description:
+        "Change an existing event (time, date, title, place) or mark it CONFIRMED/CANCELLED. Only pass fields that change. Changing only the start keeps the duration.",
+      inputSchema: z.object({
+        event_id: z.string(),
+        title: z.string().max(200).optional(),
+        date: DATE.optional(),
+        time: TIME.nullable().optional().describe("null = make it all-day"),
+        end_date: DATE.optional(),
+        end_time: TIME.optional(),
+        duration_minutes: z.number().int().min(5).max(10080).optional(),
+        location: z.string().max(200).optional(),
+        description: z.string().max(2000).optional(),
+        priority: PRIORITY.optional(),
+        status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELLED"]).optional(),
+      }),
+      execute: (i) =>
+        safe(async () => {
+          const cur = await events.getEvent(ctx, i.event_id);
+          const patch: Record<string, unknown> = { id: cur.id };
+          for (const k of ["title", "location", "description", "priority", "status"] as const) if (i[k] !== undefined) patch[k] = i[k];
+          if (i.date !== undefined || i.time !== undefined)
+            patch.start = { date: i.date ?? cur.start.date, time: i.time !== undefined ? i.time : cur.start.time };
+          if (i.end_date || i.end_time) patch.end = { date: i.end_date ?? i.date ?? cur.start.date, time: i.end_time ?? null };
+          if (i.duration_minutes) patch.durationMinutes = i.duration_minutes;
+          return perform("update_event", patch, `تعديل موعد: ${cur.title}`);
+        }),
+    }),
+
+    delete_event: tool({
+      description: "Delete an event. Always requires the user's confirmation (a button is shown).",
+      inputSchema: z.object({ event_id: z.string() }),
+      execute: ({ event_id }) =>
+        safe(async () => {
+          const e = await events.getEvent(ctx, event_id);
+          return perform("delete_event", { id: e.id }, `حذف الموعد: ${e.title} — ${human(e.start.date, e.start.time, ctx.locale)}`);
+        }),
+    }),
+
+    list_tasks: tool({
+      description: "List tasks: today (incl. overdue), upcoming, all open, or completed.",
+      inputSchema: z.object({ view: z.enum(["today", "upcoming", "all", "completed"]) }),
+      execute: ({ view }) => safe(async () => ({ tasks: (await tasks.listTasks(ctx, view)).slice(0, 30).map(compactTask) })),
+    }),
+
+    search_tasks: tool({
+      description: "Find tasks by words in title/description.",
+      inputSchema: z.object({ query: z.string().min(1).max(100) }),
+      execute: ({ query }) => safe(async () => ({ tasks: (await tasks.searchTasks(ctx, query)).slice(0, 15).map(compactTask) })),
+    }),
+
+    create_task: tool({
+      description:
+        "Create a to-do (something the user must DO: buy, send, study, call…). Use due_date (+ optional due_time) when a day is mentioned.",
+      inputSchema: z.object({
+        title: z.string().min(1).max(200),
+        due_date: DATE.optional(),
+        due_time: TIME.optional(),
+        priority: PRIORITY.optional(),
+        estimated_minutes: z.number().int().min(1).max(1440).optional(),
+        category: z.string().max(40).optional(),
+        description: z.string().max(2000).optional(),
+      }),
+      execute: (i) =>
+        safe(async () =>
+          perform(
+            "create_task",
+            {
+              title: i.title,
+              due: i.due_date ? { date: i.due_date, time: i.due_time ?? null } : null,
+              priority: i.priority,
+              estimatedMinutes: i.estimated_minutes ?? null,
+              category: i.category,
+              description: i.description,
+            },
+            `إضافة مهمة: ${i.title}`,
+          ),
+        ),
+    }),
+
+    update_task: tool({
+      description: "Change a task (title, due date/time, priority, estimate) or its status. Only pass what changes. clear_due=true removes the date.",
+      inputSchema: z.object({
+        task_id: z.string(),
+        title: z.string().max(200).optional(),
+        due_date: DATE.optional(),
+        due_time: TIME.nullable().optional(),
+        clear_due: z.boolean().optional(),
+        priority: PRIORITY.optional(),
+        estimated_minutes: z.number().int().min(1).max(1440).optional(),
+        status: z.enum(["TODO", "IN_PROGRESS", "COMPLETED", "CANCELLED"]).optional(),
+      }),
+      execute: (i) =>
+        safe(async () => {
+          const cur = await tasks.getTask(ctx, i.task_id);
+          const patch: Record<string, unknown> = { id: cur.id };
+          if (i.title !== undefined) patch.title = i.title;
+          if (i.priority !== undefined) patch.priority = i.priority;
+          if (i.estimated_minutes !== undefined) patch.estimatedMinutes = i.estimated_minutes;
+          if (i.status !== undefined) patch.status = i.status;
+          if (i.clear_due) patch.due = null;
+          else if (i.due_date !== undefined || i.due_time !== undefined)
+            patch.due = {
+              date: i.due_date ?? cur.dueLocal?.date ?? null,
+              time: i.due_time !== undefined ? i.due_time : (cur.dueLocal?.time ?? null),
+            };
+          return perform("update_task", patch, `تعديل مهمة: ${cur.title}`);
+        }),
+    }),
+
+    complete_task: tool({
+      description: "Mark a task done (or not done with completed=false).",
+      inputSchema: z.object({ task_id: z.string(), completed: z.boolean().default(true) }),
+      execute: ({ task_id, completed }) =>
+        safe(async () => {
+          const cur = await tasks.getTask(ctx, task_id);
+          return perform("update_task", { id: cur.id, status: completed ? "COMPLETED" : "TODO" }, (completed ? `إنجاز: ${cur.title}` : `إعادة فتح: ${cur.title}`));
+        }),
+    }),
+
+    delete_task: tool({
+      description: "Delete a task. Always requires the user's confirmation (a button is shown).",
+      inputSchema: z.object({ task_id: z.string() }),
+      execute: ({ task_id }) =>
+        safe(async () => {
+          const t = await tasks.getTask(ctx, task_id);
+          return perform("delete_task", { id: t.id }, `حذف المهمة: ${t.title}`);
+        }),
+    }),
+
+    create_reminder: tool({
+      description:
+        "Remind the user of something at an exact local date+time ('ذكرني بعد أسبوع أتصل بخالي'). If no time is given, ask, or use 09:00 for vague 'in N days'.",
+      inputSchema: z.object({ message: z.string().min(1).max(300).describe("What to remind, in the user's words"), date: DATE, time: TIME }),
+      execute: (i) =>
+        safe(async () => perform("create_reminder", { message: i.message, at: { date: i.date, time: i.time } }, `تذكير: ${i.message} — ${human(i.date, i.time, ctx.locale)}`)),
+    }),
+
+    list_reminders: tool({
+      description: "List the user's upcoming reminders.",
+      inputSchema: z.object({}),
+      execute: () =>
+        safe(async () => ({
+          reminders: (await reminders.listActiveReminders(ctx)).map((r) => ({ id: r.id, message: r.message, at: `${r.local.date} ${r.local.time}` })),
+        })),
+    }),
+
+    cancel_reminder: tool({
+      description: "Cancel a reminder by id (get ids from list_reminders).",
+      inputSchema: z.object({ reminder_id: z.string() }),
+      execute: ({ reminder_id }) => safe(async () => perform("cancel_reminder", { id: reminder_id }, "إلغاء تذكير")),
+    }),
+
+    remember: tool({
+      description:
+        "Save a durable fact about the user (routine, preference, personal fact). Not for one-off events/tasks. Without an explicit ask a consent card is shown — don't also ask in text.",
+      inputSchema: z.object({
+        content: z.string().min(3).max(300).describe("One short sentence in the user's language, third person is fine: 'بيدرس بالليل'"),
+        category: z.enum(memory.MEMORY_CATEGORIES),
+        reason: z.string().max(300).describe("Why this is useful to remember (shown on the Memory page)"),
+        user_explicitly_asked: z.boolean().describe("true ONLY if the user's own message says to remember/save it ('تذكّر إنو…', 'احفظ إنو…')"),
+      }),
+      execute: (i) =>
+        safe(async () =>
+          perform("save_memory", { content: i.content, category: i.category, reason: i.reason }, `🧠 بدك أتذكّر هالمعلومة؟ «${i.content}»`, {
+            userAsked: i.user_explicitly_asked || opts.autoMemory,
+          }),
+        ),
+    }),
+
+    forget_memory: tool({
+      description: "Delete something from long-term memory (ids are in 'What you know about the user'). Needs the user's confirmation.",
+      inputSchema: z.object({ memory_id: z.string() }),
+      execute: ({ memory_id }) =>
+        safe(async () => {
+          const m = (await memory.listMemories(ctx)).find((x) => x.id === memory_id);
+          if (!m) return { error: "not_found" };
+          return perform("delete_memory", { id: m.id }, `حذف من الذاكرة: «${m.content}»`);
+        }),
+    }),
+
+    find_free_time: tool({
+      description:
+        "Free slots on a date (working hours, around events). Before booking focus time: propose the best slot, create only after they agree.",
+      inputSchema: z.object({ date: DATE, duration_minutes: z.number().int().min(10).max(600) }),
+      execute: ({ date, duration_minutes }) =>
+        safe(async () => {
+          const { slots, busy } = await findFreeSlots(ctx, date, duration_minutes);
+          return { free_slots: slots, busy: busy.map(compactEvent) };
+        }),
+    }),
+
+    what_should_i_do_now: tool({
+      description:
+        "Best thing to do now: free minutes until the next commitment + top-scored tasks. For 'شو أعمل هلق؟'. Explain the top pick briefly.",
+      inputSchema: z.object({}),
+      execute: () =>
+        safe(async () => {
+          const r = await whatNow(ctx);
+          return {
+            outside_working_hours: r.outsideWorkingHours,
+            available_minutes: r.availableMinutes,
+            busy_now_with: r.currentEvent ? compactEvent(r.currentEvent) : null,
+            next_event: r.nextEvent ? compactEvent(r.nextEvent) : null,
+            suggestions: r.suggestions.map((s) => ({ ...compactTask(s.task), reasons: s.reasons, minutes: s.minutes, fits_now: s.fits })),
+          };
+        }),
+    }),
+
+    create_goal: tool({
+      description:
+        "Long-term GOAL (weeks/months) with 3–6 dated milestones to the target date + 1–3 small first tasks this week. Not for one-off to-dos.",
+      inputSchema: z.object({
+        title: z.string().min(2).max(200).describe("Short, outcome-focused, e.g. 'أتعلم سباحة'"),
+        why: z.string().max(500).optional().describe("The user's motivation in their words, if they said it"),
+        target_date: DATE.optional(),
+        milestones: z.array(z.object({ title: z.string().min(1).max(200), due_date: DATE.optional() })).min(1).max(8),
+        first_tasks: z
+          .array(z.object({ title: z.string().min(1).max(200), due_date: DATE.optional(), due_time: TIME.optional(), estimated_minutes: z.number().int().min(5).max(600).optional(), milestone_index: z.number().int().min(0).max(7).optional() }))
+          .max(5)
+          .optional(),
+      }),
+      execute: (i) =>
+        safe(async () =>
+          perform(
+            "create_goal",
+            {
+              title: i.title,
+              why: i.why,
+              targetDate: i.target_date ?? null,
+              milestones: i.milestones.map((m) => ({ title: m.title, dueDate: m.due_date ?? null })),
+              firstTasks: (i.first_tasks ?? []).map((t) => ({
+                title: t.title,
+                due: t.due_date ? { date: t.due_date, time: t.due_time ?? null } : null,
+                estimatedMinutes: t.estimated_minutes ?? null,
+                milestoneIndex: t.milestone_index ?? null,
+              })),
+            },
+            `هدف جديد: ${i.title}`,
+          ),
+        ),
+    }),
+
+    list_goals: tool({
+      description: "The user's goals with progress %, milestones (done or not), open linked tasks and days left. Use for 'كيف ماشي هدفي؟', weekly reviews, and to find ids.",
+      inputSchema: z.object({ include_done: z.boolean().optional() }),
+      execute: ({ include_done }) => safe(async () => ({ goals: await goals.listGoals(ctx, { includeDone: include_done }) })),
+    }),
+
+    complete_milestone: tool({
+      description: "Mark a goal milestone done (or not done with done=false). Milestone ids come from list_goals / the goals context.",
+      inputSchema: z.object({ milestone_id: z.string(), done: z.boolean().default(true) }),
+      execute: ({ milestone_id, done }) => safe(async () => perform("complete_milestone", { id: milestone_id, done }, (done ? "مرحلة خلصت" : "مرحلة رجعت مفتوحة"))),
+    }),
+
+    set_goal_status: tool({
+      description: "Pause, resume, finish (COMPLETED) or abandon a goal.",
+      inputSchema: z.object({ goal_id: z.string(), status: z.enum(["ACTIVE", "PAUSED", "COMPLETED", "ABANDONED"]) }),
+      execute: ({ goal_id, status }) => safe(async () => perform("set_goal_status", { id: goal_id, status }, `تغيير حالة الهدف`)),
+    }),
+
+    link_task_to_goal: tool({
+      description: "Attach an existing task to a goal so it counts toward its progress.",
+      inputSchema: z.object({ goal_id: z.string(), task_id: z.string() }),
+      execute: ({ goal_id, task_id }) => safe(async () => ({ status: "done", goal: await goals.linkTask(ctx, goal_id, task_id) })),
+    }),
+
+    delete_goal: tool({
+      description: "Delete a goal. Always requires the user's confirmation.",
+      inputSchema: z.object({ goal_id: z.string() }),
+      execute: ({ goal_id }) =>
+        safe(async () => {
+          const g = await goals.getGoal(ctx, goal_id);
+          return perform("delete_goal", { id: g.id }, `حذف الهدف: ${g.title}`);
+        }),
+    }),
+
+    calculate: tool({
+      description:
+        "Exact calculator: arithmetic, percentages, units ('5 km to m'), statistics (mean([..]), std([..])), matrices, derivative('x^3','x'), simplify('2x+3x'). Use it for any numeric result you are not 100% sure of and to verify final answers. One expression.",
+      inputSchema: z.object({ expression: z.string().min(1).max(300).describe("e.g. '(17.5/100)*2480'") }),
+      execute: ({ expression }) =>
+        safe(async () => {
+          const r = calculate(expression);
+          return r.ok ? { result: r.result } : { error: r.error, hint: "Fix the expression (use * for multiply, ^ for power) or compute it another way." };
+        }),
+    }),
+
+    get_weather: tool({
+      description:
+        "Weather now + next 3 days (default: the user's shared location). Also for what to wear / outdoor plans.",
+      inputSchema: z.object({ city: z.string().max(100).optional().describe("Only if they named a place, e.g. 'إربد' or 'Dubai'") }),
+      execute: ({ city }) =>
+        safe(async () => {
+          let where: { lat: number; lon: number; place: string } | null = null;
+          if (city) where = await geocodeCity(city);
+          else {
+            const p = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { locationEnabled: true, lastLat: true, lastLon: true, lastPlace: true } });
+            if (p?.locationEnabled && p.lastLat != null && p.lastLon != null) where = { lat: p.lastLat, lon: p.lastLon, place: p.lastPlace ?? "موقعك" };
+          }
+          if (!where) return { error: city ? "place_not_found" : "no_location", hint: city ? "Ask for a clearer place name." : "Ask which city, or suggest enabling location in Settings." };
+          const w = await getWeather(where.lat, where.lon);
+          return w ? { place: where.place, ...w } : { error: "weather_unavailable" };
+        }),
+    }),
+
+    find_nearby: tool({
+      description:
+        "Real places around the user's GPS position (shops, pharmacies, restaurants, cafés, banks, fuel…), nearest first, with distance and a Google Maps link. For 'أقرب صيدلية', 'وين أقرب محل…'. Location is known from their device — call this, never ask for their address.",
+      inputSchema: z.object({
+        query: z.string().min(2).max(80).describe("What to find, e.g. 'صيدلية', 'سوبرماركت', 'مطعم شاورما'"),
+        near: z.string().max(100).optional().describe("Only if they named another area/city instead of 'near me'"),
+        radius_m: z.number().int().min(300).max(20000).optional(),
+      }),
+      execute: ({ query, near, radius_m }) =>
+        safe(async () => {
+          let origin: { lat: number; lon: number; place: string; ageMin?: number } | null = null;
+          if (near) {
+            const g = await geocodeCity(near);
+            if (g) origin = g;
+            else return { error: "place_not_found", hint: "Ask for a clearer area name." };
+          } else {
+            const p = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { locationEnabled: true, lastLat: true, lastLon: true, lastPlace: true, locationAt: true } });
+            if (p?.locationEnabled && p.lastLat != null && p.lastLon != null)
+              origin = { lat: p.lastLat, lon: p.lastLon, place: p.lastPlace ?? "موقعك", ageMin: p.locationAt ? Math.round((now().getTime() - p.locationAt.getTime()) / 60_000) : undefined };
+          }
+          if (!origin) return { error: "no_location", hint: "Location sharing is off or not received yet — tell them to turn on location in Settings (and allow it in the browser), or name an area." };
+          const r = await findNearby({ query, lat: origin.lat, lon: origin.lon, radiusM: radius_m, googleKey: env.GOOGLE_MAPS_API_KEY });
+          if (!r) return { error: "search_unavailable", hint: "The maps service didn't answer — say so and offer the Google Maps search link.", more_on_maps: searchOnMapsUrl(query, origin.lat, origin.lon) };
+          return {
+            from: origin.place,
+            ...(origin.ageMin && origin.ageMin > 15 ? { location_age_min: origin.ageMin, note: "Their position is a bit old — mention it." } : {}),
+            source: r.source,
+            results: r.results,
+            more_on_maps: r.more_on_maps,
+            ...(r.results.length ? {} : { note: "Nothing found nearby — say so; don't invent places." }),
+          };
+        }),
+    }),
+
+    save_place: tool({
+      description: "Name the place the user is at RIGHT NOW (\"هون بيتي\", \"هاد مكتبي\"). Later visits there use this name.",
+      inputSchema: z.object({ name: z.string().min(1).max(60).describe("Short name: البيت، الجامعة، الشغل، بيت ستي") }),
+      execute: ({ name }) =>
+        safe(async () => {
+          const r = await savePlaceHere(ctx.userId, name);
+          if (r.ok) return { status: "done", saved: r.name };
+          return { error: r.reason, hint: r.reason === "no_location" ? "Location sharing is off — ask them to enable it in Settings." : "Location is old — ask them to open NOVA where they are and try again." };
+        }),
+    }),
+
+    where_was_i: tool({
+      description: "The user's places diary: where they were on a local date (default today) with arrival/leave times. For \"وين رحت اليوم/مبارح؟\", \"متى وصلت عالبيت؟\".",
+      inputSchema: z.object({ date: DATE.optional(), days: z.number().int().min(2).max(14).optional().describe("Instead of one day: total time per place over the last N days") }),
+      execute: ({ date, days }) =>
+        safe(async () => {
+          const day = date ? DateTime.fromISO(date, { zone: ctx.timezone }) : DateTime.fromJSDate(now(), { zone: ctx.timezone });
+          if (days) {
+            const rows = (await visitsBetween(ctx.userId, day.minus({ days: days - 1 }).startOf("day").toJSDate(), day.endOf("day").toJSDate())).filter((v) => v.lastSeenAt.getTime() - v.arrivedAt.getTime() >= MIN_VISIT_MS);
+            const totals = new Map<string, { minutes: number; visits: number; approx: boolean }>();
+            for (const v of rows) {
+              const k = v.name ?? v.area ?? "مكان غير معروف";
+              const t = totals.get(k) ?? { minutes: 0, visits: 0, approx: !v.name };
+              t.minutes += Math.round((v.lastSeenAt.getTime() - v.arrivedAt.getTime()) / 60_000);
+              t.visits++;
+              totals.set(k, t);
+            }
+            return {
+              from: day.minus({ days: days - 1 }).toISODate(),
+              to: day.toISODate(),
+              places: [...totals].map(([place, t]) => ({ place, ...t })).sort((a, b) => b.minutes - a.minutes).slice(0, 10),
+              instruction: "Only these places and minutes (time recorded while the app was open — a lower bound, say so). Never add other places. Unnamed ones are approximate areas («قرب …»). No rows → no record.",
+            };
+          }
+          const all = await visitsBetween(ctx.userId, day.startOf("day").toJSDate(), day.endOf("day").toJSDate());
+          const visits = all.filter((v) => v.lastSeenAt.getTime() - v.arrivedAt.getTime() >= MIN_VISIT_MS); // passing-by / GPS noise isn't a visit
+          const t = (d: Date) => DateTime.fromJSDate(d, { zone: ctx.timezone }).toFormat("HH:mm");
+          return {
+            date: day.toISODate(),
+            visits: visits.map((v) => ({ place: v.name ?? v.area ?? "مكان غير معروف", ...(v.name ? {} : { approximate_area: true }), from: t(v.arrivedAt), to: t(v.lastSeenAt) })),
+            ignored_short_stops: all.length - visits.length || undefined,
+            instruction:
+              "Report ONLY the places listed here, with these times. Never add, guess or infer other places (not from habits, memories or the time of day). Unnamed places are approximate areas from phone location — say 'قرب …'. " +
+              (visits.length ? "" : "There is no record for that day: say you have no record (history off, or NOVA was closed) and do NOT suggest where they might have been."),
+          };
+        }),
+    }),
+
+    get_activity: tool({
+      description:
+        "Steps and movement the phone measured: steps, minutes walking/running/in a vehicle, km on foot and by car, today's trips, and what they are doing RIGHT NOW (walking, in a car…). For 'كم خطوة مشيت اليوم؟', 'كم مشيت؟', 'شو عم أعمل هلق؟', 'كم قعدت بالسيارة؟'.",
+      inputSchema: z.object({ date: DATE.optional().describe("Default today"), days: z.number().int().min(1).max(7).optional().describe("Several days back, e.g. 7 for the week") }),
+      execute: ({ date, days }) =>
+        safe(async () => {
+          const prefs = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { activityEnabled: true } });
+          if (!prefs?.activityEnabled) return { error: "tracking_off", hint: "Movement tracking is off — tell them to turn on «تتبّع الحركة والخطوات» in Settings (needs location on), on their phone." };
+          const first = date ? DateTime.fromISO(date, { zone: ctx.timezone }) : DateTime.fromJSDate(now(), { zone: ctx.timezone });
+          const list = await Promise.all(Array.from({ length: days ?? 1 }, (_, i) => activityForDay(ctx.userId, ctx.timezone, first.minus({ days: i }))));
+          const cur = await currentActivity(ctx.userId, now());
+          return {
+            now: cur ? { doing: cur.mode, since: DateTime.fromJSDate(cur.since, { zone: ctx.timezone }).toFormat("HH:mm"), reported_min_ago: cur.ageMin } : "no recent report from the phone",
+            days: list,
+            ...((days ?? 1) === 1 ? { trips: await tripsForDay(ctx.userId, ctx.timezone, first) } : {}),
+            instruction:
+              "Numbers come ONLY from the phone's sensors while the NOVA page was open (tracked_min). Give the number plainly, and if tracked_min is small say it only covers that tracked time, not the whole day — never present it as the full day, never add or guess steps. step_source gps = estimated from walked distance. vehicle = car/bus (can't tell which). 0 tracked minutes → say you have no data for that day.",
+          };
+        }),
+    }),
+
+    route_to: tool({
+      description:
+        "Real distance and travel time from the user's current position to a place — a saved place (البيت، الجامعة) or any place/address by name — by car and on foot, with a Google Maps link. For 'كم باقي للجامعة؟', 'قديش بوصل عالبيت؟', 'كم يبعد المول؟'.",
+      inputSchema: z.object({ to: z.string().min(2).max(120).describe("A saved place name or any place/address") }),
+      execute: ({ to }) =>
+        safe(async () => {
+          const p = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { locationEnabled: true, lastLat: true, lastLon: true, lastPlace: true, locationAt: true } });
+          if (!p?.locationEnabled || p.lastLat == null || p.lastLon == null) return { error: "no_location", hint: "Location sharing is off or not received yet — tell them to turn it on in Settings." };
+          const origin = { lat: p.lastLat, lon: p.lastLon };
+          const saved = await db.savedPlace.findFirst({ where: { userId: ctx.userId, name: { contains: to.trim() } } });
+          const dest = saved ? { lat: saved.lat, lon: saved.lon, name: saved.name } : await geocodePlace(to, origin);
+          if (!dest) return { error: "place_not_found", hint: "Couldn't find that place — ask for a clearer name or the area." };
+          const [car, foot] = await Promise.all([routeBetween(origin, dest, "car"), routeBetween(origin, dest, "foot")]);
+          const straightKm = Math.round(distanceM(origin.lat, origin.lon, dest.lat, dest.lon) / 100) / 10;
+          const ageMin = p.locationAt ? Math.round((now().getTime() - p.locationAt.getTime()) / 60_000) : undefined;
+          return {
+            from: p.lastPlace ?? "موقعك",
+            to: dest.name,
+            ...(car ? { by_car: car } : {}),
+            ...(foot ? { on_foot: foot } : {}),
+            ...(!car && !foot ? { straight_line_km: straightKm, note: "The routing service didn't answer — give only this straight-line distance and say it's approximate." } : {}),
+            ...(ageMin && ageMin > 15 ? { location_age_min: ageMin, note: "Their position is a bit old — mention it." } : {}),
+            maps_link: directionsUrl(dest.lat, dest.lon),
+            instruction: "Times are typical without live traffic — say so for the car. Only report numbers given here.",
+          };
+        }),
+    }),
+
+    delete_place: tool({
+      description: "Forget a named place.",
+      inputSchema: z.object({ name: z.string().min(1).max(60) }),
+      execute: ({ name }) => safe(async () => ((await deletePlace(ctx.userId, name)).ok ? { status: "done" } : { error: "not_found" })),
+    }),
+
+    search_history: tool({
+      description:
+        "Search everything said in past chats (incl. cleared) by words, when they refer to something not in recent messages ('شو قلتلك عن…').",
+      inputSchema: z.object({ query: z.string().min(2).max(80).describe("1–3 key words, e.g. 'السفر' or 'خالي'") }),
+      execute: ({ query }) =>
+        safe(async () => {
+          const words = query.split(/\s+/).filter((w) => w.length >= 2).slice(0, 3);
+          const rows = await db.message.findMany({
+            where: { userId: ctx.userId, role: { in: ["USER", "ASSISTANT"] }, AND: words.map((w) => ({ content: { contains: w } })) },
+            orderBy: { createdAt: "desc" },
+            take: 8,
+            select: { role: true, content: true, createdAt: true },
+          });
+          return {
+            matches: rows.map((m) => ({
+              when: DateTime.fromJSDate(m.createdAt, { zone: ctx.timezone }).toFormat("yyyy-MM-dd HH:mm"),
+              who: m.role === "USER" ? "user" : "nova",
+              text: m.content.length > 300 ? m.content.slice(0, 300) + "…" : m.content,
+            })),
+          };
+        }),
+    }),
+
+    ask_user: tool({
+      description:
+        "Ask ONE short question with 2–4 tap answers when something essential is missing/ambiguous (day, time, which item). Tapping sends `value` as the user's reply. Then STOP (max one lead-in line).",
+      inputSchema: z.object({
+        question: z.string().min(2).max(160),
+        options: z
+          .array(z.object({ label: z.string().min(1).max(60).describe("Button text, e.g. 'الأحد 11/10'"), value: z.string().min(1).max(200).describe("Full answer sent back as the user's message, e.g. 'الأحد 11/10'") }))
+          .min(2)
+          .max(4),
+      }),
+      execute: async () => ({ status: "waiting_for_user_answer" }),
+    }),
+
+    resolve_follow_up: tool({
+      description:
+        "Mark one of NOVA's open questions (see 'Waiting for the user's answer') as answered. Call it AFTER acting on the answer (e.g. after update_event).",
+      inputSchema: z.object({
+        follow_up_id: z.string(),
+        outcome: z.enum(["confirmed", "rescheduled", "cancelled", "acknowledged"]),
+      }),
+      execute: ({ follow_up_id, outcome }) =>
+        safe(async () => {
+          const r = await resolveFollowUp(ctx.userId, follow_up_id, outcome, now());
+          return r.ok ? { status: "done" } : { error: "not_found" };
+        }),
+    }),
+  };
+}
+
+// ── Reasoning data vs execution data ─────────────────────────────────────────────────────────────
+// The model reasons over short ids (last 6 chars) and trimmed results; the database keeps full ids and the
+// UI keeps full results. Two thin layers around every tool translate between them:
+//  • input:  short id typed by the model → full id (looked up per user; full ids still work),
+//  • output: what the model SEES of a result → no UI-only `card`, no null fields, short ids.
+const ID_ARGS = { event_id: "event", task_id: "task", reminder_id: "reminder", memory_id: "memory", goal_id: "goal", milestone_id: "goalMilestone", follow_up_id: "followUp" } as const;
+type Finder = { findMany(a: { where: Record<string, unknown>; select: { id: true }; take: number }): Promise<{ id: string }[]> };
+
+/** "ab12cd" or "[ab12cd]" → the full id of this user's matching row (null = no match → the tool reports not_found itself). */
+async function resolveShortId(userId: string, kind: (typeof ID_ARGS)[keyof typeof ID_ARGS], raw: string): Promise<{ id: string } | { ambiguous: true } | null> {
+  const alias = raw.replace(/[^A-Za-z0-9]/g, "");
+  if (alias.length > SHORT_ID + 6 || alias.length < 4) return { id: raw }; // already a full id (or too short to trust)
+  const rows = await (db[kind] as unknown as Finder).findMany({ where: { userId, id: { endsWith: alias } }, select: { id: true }, take: 2 });
+  return rows.length === 1 ? { id: rows[0].id } : rows.length > 1 ? { ambiguous: true } : null;
+}
+
+const keysWithin = (o: object, allowed: string[]) => Object.keys(o).every((k) => allowed.includes(k));
+const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+
+/**
+ * Lists of homogeneous items (events, tasks, milestones) become one line per item: same facts, none of the repeated
+ * JSON keys. Anything with fields we don't recognise stays as an object, untouched.
+ */
+function asLine(o: Record<string, unknown>): string | null {
+  const id = typeof o.id === "string" ? shortId(o.id) : "";
+  if (!id || typeof o.title !== "string") return null;
+  if (typeof o.start === "string" && keysWithin(o, ["id", "title", "start", "end", "location", "status"]))
+    return `[${id}] ${o.start}${o.end ? "–" + o.end : ""} ${o.title}${o.location ? " @ " + o.location : ""}${o.status && o.status !== "SCHEDULED" ? ` (${o.status})` : ""}`;
+  if (typeof o.status === "string" && keysWithin(o, ["id", "title", "due", "priority", "status", "estimated_minutes"]))
+    return `[${id}] ${o.title}${o.due ? " · due " + o.due : ""}${o.priority && o.priority !== "MEDIUM" ? " · " + o.priority : ""}${o.status !== "TODO" ? " · " + o.status : ""}${o.estimated_minutes ? ` · ~${o.estimated_minutes}m` : ""}`;
+  if (typeof o.done === "boolean" && keysWithin(o, ["id", "title", "dueDate", "done"])) return `[${id}] ${o.done ? "✓" : "○"} ${o.title}${o.dueDate ? " (" + o.dueDate + ")" : ""}`;
+  if (keysWithin(o, ["id", "title", "due"]) && "due" in o) return `[${id}] ${o.title}${str(o.due) ? " · due " + o.due : ""}`;
+  return null;
+}
+
+/** What the model sees of a tool result. Exported for tests. */
+export function forModel(value: unknown, key = ""): unknown {
+  if (Array.isArray(value)) {
+    const items = value.map((v) => forModel(v, key));
+    return items.length > 1 && items.every((v) => typeof v === "string") ? items : items;
+  }
+  if (value && typeof value === "object") {
+    const line = asLine(value as Record<string, unknown>);
+    if (line) return line;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) if (k !== "card" && v !== null && v !== undefined) out[k] = forModel(v, k);
+    return out;
+  }
+  if (typeof value === "string" && (key === "id" || (key.endsWith("_id") && key !== "pending_action_id")) && value.length > SHORT_ID + 6) return shortId(value);
+  return value;
+}
+
+export function buildTools(ctx: ServiceContext, opts: { conversationId: string; confirmationMode: ConfirmationMode; autoMemory?: boolean }) {
+  const raw = buildRawTools(ctx, opts);
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, t] of Object.entries(raw)) {
+    const inner = (t as { execute?: (i: Record<string, unknown>, o: unknown) => unknown }).execute;
+    wrapped[name] = {
+      ...t,
+      ...(inner
+        ? {
+            execute: async (input: Record<string, unknown>, o: unknown) => {
+              const fixed = { ...input };
+              for (const [arg, kind] of Object.entries(ID_ARGS)) {
+                if (typeof fixed[arg] !== "string") continue;
+                const r = await resolveShortId(ctx.userId, kind, fixed[arg] as string);
+                if (r && "ambiguous" in r) return { error: "ambiguous_id", hint: "Two items share that id — search to get the right one." };
+                if (r) fixed[arg] = r.id;
+              }
+              return inner(fixed, o);
+            },
+          }
+        : {}),
+      toModelOutput: ({ output }: { output: unknown }) => ({ type: "json" as const, value: forModel(output) }),
+    };
+  }
+  return wrapped as unknown as typeof raw;
+}
+
+export type NovaTools = ReturnType<typeof buildTools>;
+

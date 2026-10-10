@@ -1,0 +1,6 @@
+dev.db
+.data
+mobile
+.next
+tsconfig.tsbuildinfo
+*.log
