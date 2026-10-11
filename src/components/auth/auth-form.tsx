@@ -8,25 +8,12 @@ import { authClient } from "@/lib/auth-client";
 import { SignInSchema, SignUpSchema } from "@/lib/validation/auth";
 import { saveTimezone } from "@/server/actions/preferences";
 import { useT } from "@/lib/i18n/client";
+import { authMessage } from "./messages";
+import { CodeStep } from "./code-step";
 
 type Mode = "sign-in" | "sign-up";
 type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
-
-/** Maps Better Auth error codes to user-facing Arabic messages. */
-function messageFor(code: string | undefined, status: number | undefined): string {
-  if (status === 429) return "محاولات كثيرة. انتظر دقيقة وحاول مرة ثانية.";
-  switch (code) {
-    case "INVALID_EMAIL_OR_PASSWORD":
-      return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
-    case "USER_ALREADY_EXISTS":
-    case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
-      return "يوجد حساب بهذا البريد. سجّل الدخول بدلًا من ذلك.";
-    case "PASSWORD_TOO_SHORT":
-      return "كلمة المرور قصيرة جدًا.";
-    default:
-      return "صار خطأ غير متوقع. حاول مرة ثانية.";
-  }
-}
+type Step = "form" | "verify" | "twofactor";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const t = useT();
@@ -35,6 +22,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const isSignUp = mode === "sign-up";
+  const [step, setStep] = useState<Step>("form");
+  const [email, setEmail] = useState("");
+  const [backup, setBackup] = useState(false); // two-factor: a backup code instead of the authenticator app
+
+  const enter = async (signedUp: boolean) => {
+    if (signedUp) await saveTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => undefined); // the browser's real timezone, e.g. "Asia/Amman"
+    router.replace("/chat");
+    router.refresh();
+  };
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,23 +50,69 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
 
     setPending(true);
-    const { error: authError } = isSignUp
-      ? await authClient.signUp.email(parsed.data as { name: string; email: string; password: string })
-      : await authClient.signIn.email(parsed.data);
-
-    if (authError) {
-      setPending(false);
-      setError(t(messageFor(authError.code, authError.status)));
-      return;
-    }
-
     if (isSignUp) {
-      // Store the user's real timezone from the browser (e.g. "Asia/Amman").
-      await saveTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => undefined);
+      const { data, error: authError } = await authClient.signUp.email(parsed.data as { name: string; email: string; password: string });
+      setPending(false);
+      if (authError) return setError(t(authMessage(authError.code, authError.status)));
+      if (!data?.token) {
+        // email verification is on: no session yet — a code was sent, enter it to finish
+        setEmail(parsed.data.email);
+        return setStep("verify");
+      }
+      return enter(true);
     }
-    router.replace("/chat");
-    router.refresh();
+    const { data, error: authError } = await authClient.signIn.email(parsed.data);
+    setPending(false);
+    if (authError) {
+      if (authError.code === "EMAIL_NOT_VERIFIED") {
+        setEmail(parsed.data.email); // the server sent a fresh code with that answer
+        return setStep("verify");
+      }
+      return setError(t(authMessage(authError.code, authError.status)));
+    }
+    if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) return setStep("twofactor");
+    return enter(false);
   }
+
+  if (step === "verify")
+    return (
+      <CodeStep
+        title={t("أكّد بريدك")}
+        hint={t("بعتنا رمز من 6 أرقام على {email}. اكتبه هون.", { email })}
+        submitLabel={t("تأكيد")}
+        onSubmit={async (otp) => {
+          const { error: e } = await authClient.emailOtp.verifyEmail({ email, otp });
+          if (e) return t(authMessage(e.code, e.status));
+          await enter(isSignUp);
+          return null;
+        }}
+        onResend={async () => {
+          const { error: e } = await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+          return e ? t(authMessage(e.code, e.status)) : null;
+        }}
+        onBack={() => setStep("form")}
+        backLabel={t("غيّر البريد")}
+      />
+    );
+  if (step === "twofactor")
+    return (
+      <CodeStep
+        key={backup ? "backup" : "totp"}
+        title={t("التحقق بخطوتين")}
+        hint={backup ? t("اكتب واحد من رموز الاحتياط اللي حفظتها.") : t("افتح تطبيق المصادقة عندك واكتب الرمز اللي بيظهر لـ Oplex.")}
+        length={backup ? 11 : 6}
+        numeric={!backup}
+        submitLabel={t("تأكيد")}
+        onSubmit={async (code) => {
+          const { error: e } = backup ? await authClient.twoFactor.verifyBackupCode({ code }) : await authClient.twoFactor.verifyTotp({ code, trustDevice: true });
+          if (e) return t(authMessage(e.code, e.status));
+          await enter(false);
+          return null;
+        }}
+        onBack={() => setBackup((b) => !b)}
+        backLabel={backup ? t("استخدم تطبيق المصادقة") : t("استخدم رمز احتياط")}
+      />
+    );
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
@@ -88,6 +130,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
         reveal
         error={fieldErrors.password ? t(fieldErrors.password) : undefined}
       />
+
+      {!isSignUp && (
+        <Link href="/forgot-password" className="-mt-3 inline-block w-fit py-2 text-[13px] font-light text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
+          {t("نسيت كلمة المرور؟")}
+        </Link>
+      )}
 
       {error && (
         <p role="alert" className="nova-shake border-s border-danger ps-3 text-sm text-danger">

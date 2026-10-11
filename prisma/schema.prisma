@@ -175,6 +175,7 @@ model User {
   updatedAt     DateTime @updatedAt
   /** Set by an admin: the person can't use the app until it is cleared. */
   suspendedAt     DateTime?
+  twoFactorEnabled Boolean? @default(false) // Better Auth's two-factor plugin: an authenticator app is required at sign-in
   suspendedReason String?
 
   sessions          Session[]
@@ -204,6 +205,7 @@ model User {
   activities        Activity[]
   focusSessions     FocusSession[]
   supportTickets    SupportTicket[]
+  twoFactors        TwoFactor[]
 
   @@map("user")
 }
@@ -951,4 +953,20 @@ model SupportMessage {
 
   @@index([ticketId, createdAt])
   @@map("support_message")
+}
+
+/// The authenticator-app secret and backup codes of one person (Better Auth's two-factor plugin; both are stored encrypted).
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secret                  String
+  backupCodes             String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("two_factor")
 }

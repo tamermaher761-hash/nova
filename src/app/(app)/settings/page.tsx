@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bell, Brain, Download, Gauge, ShieldCheck, Sparkles, UserRound, Zap } from "lucide-react";
+import { Bell, Brain, Download, Gauge, KeyRound, ShieldCheck, Sparkles, UserRound, Zap } from "lucide-react";
 import { requireUser } from "@/server/auth/session";
 import { getPreferences } from "@/server/services/preference.service";
 import { minutesToHhmm } from "@/lib/validation/preferences";
@@ -21,6 +21,8 @@ import { listPlaces } from "@/server/companion/location";
 import { getT } from "@/lib/i18n/server";
 import { Arrow } from "@/components/shell/arrow";
 import { OplexCredit } from "@/components/brand/oplex";
+import { SecuritySettings } from "@/components/settings/security-settings";
+import { db } from "@/server/db/client";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -32,6 +34,7 @@ const SECTIONS: NavSection[] = [
   { id: "plan", label: "الاشتراك والرصيد", icon: <Zap strokeWidth={1.5} /> },
   { id: "privacy", label: "الخصوصية والتعلّم", icon: <ShieldCheck strokeWidth={1.5} /> },
   { id: "alerts", label: "الإشعارات والوقت", icon: <Bell strokeWidth={1.5} /> },
+  { id: "security", label: "الأمان", icon: <KeyRound strokeWidth={1.5} /> },
   { id: "account", label: "بياناتي وحسابي", icon: <UserRound strokeWidth={1.5} /> },
 ];
 
@@ -76,6 +79,7 @@ async function SettingsContent() {
   const user = await requireUser();
   const p = await getPreferences(user.id);
   const places = (await listPlaces(user.id)).map((x) => x.name);
+  const secure = await db.user.findUnique({ where: { id: user.id }, select: { twoFactorEnabled: true } });
 
   return (
     <>
@@ -121,7 +125,11 @@ async function SettingsContent() {
             </div>
           </SettingsSection>
 
-          <SettingsSection id="account" n={5} icon={<UserRound strokeWidth={1.5} aria-hidden />} title={t("بياناتي وحسابي")} hint={t("شوف بياناتك، نزّلها، أو سجّل خروج.")}>
+          <SettingsSection id="security" n={5} icon={<KeyRound strokeWidth={1.5} aria-hidden />} title={t("الأمان")} hint={t("كلمة المرور والتحقق بخطوتين.")}>
+            <SecuritySettings twoFactorEnabled={Boolean(secure?.twoFactorEnabled)} />
+          </SettingsSection>
+
+          <SettingsSection id="account" n={6} icon={<UserRound strokeWidth={1.5} aria-hidden />} title={t("بياناتي وحسابي")} hint={t("شوف بياناتك، نزّلها، أو سجّل خروج.")}>
             <div className="flex flex-col gap-4">
               <Panel className="divide-y divide-line overflow-hidden">
                 <LinkRow href="/memory" icon={Brain} title={t("الذاكرة")} hint={t("شو بيعرف Oplex عنك. عدّل أو احذف.")} />
