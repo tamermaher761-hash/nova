@@ -12,6 +12,7 @@ import * as tasks from "@/server/services/task.service";
 import * as reminders from "@/server/services/reminder.service";
 import * as memory from "@/server/services/memory.service";
 import * as goals from "@/server/services/goal.service";
+import * as expenses from "@/server/services/expense.service";
 
 /**
  * Write actions the agent can perform, in ONE registry so that a confirmed
@@ -65,6 +66,14 @@ export const EXECUTORS = {
     await memory.deleteMemory(ctx, String(id));
     return { text: "🧠 نسيتها، انحذفت من ذاكرتي.", data: { id } };
   },
+  add_expense: async (ctx, a) => {
+    const e = await expenses.addExpense(ctx, a);
+    return { text: `💸 سجّلت ${e.kind === "INCOME" ? "دخل" : "مصروف"}: ${e.amount} ${e.currency}${e.merchant ? ` — ${e.merchant}` : ""}`, data: e };
+  },
+  delete_expense: async (ctx, { id }) => {
+    await expenses.deleteExpense(ctx, String(id));
+    return { text: "🗑️ انحذف المصروف.", data: { id } };
+  },
   create_goal: async (ctx, a) => {
     const g = await goals.createGoal(ctx, a);
     return { text: `🎯 هدف جديد: ${g.title} — ${g.milestones.length} مراحل`, data: g };
@@ -98,6 +107,8 @@ export const RISK: Record<ActionName, Risk> = {
   cancel_reminder: "write",
   save_memory: "consent", // personal data: only with the user's explicit OK
   delete_memory: "destructive",
+  add_expense: "write",
+  delete_expense: "destructive",
   create_goal: "write",
   complete_milestone: "write",
   set_goal_status: "write",

@@ -21,7 +21,7 @@ export const MAX_FULL = 40;
 const ABOUT_MEMORY = /بتعرف|بتعرفني|عني|ذاكرة|ذكريات|تذكّر|تذكر|انسى|إنسى|احفظ|شو (حافظ|بتتذكر)|remember|forget|what do you know/i;
 
 /** Importance when nothing matches the message: who they are > routines/people > goals/preferences > the rest. */
-const CATEGORY_WEIGHT: Record<string, number> = { FACT: 6, RELATIONSHIP: 4, ROUTINE: 4, GOAL: 3, PREFERENCE: 3, OTHER: 1 };
+const CATEGORY_WEIGHT: Record<string, number> = { FACT: 6, RELATIONSHIP: 4, ROUTINE: 4, GOAL: 3, PREFERENCE: 3, EPISODE: 2, OTHER: 1 };
 /** Identity-defining facts (name, age, home, job, family) are never crowded out by chatty ones. */
 const IDENTITY = /(اسمه|اسمها|اسمي|عمره|عمرها|ساكن|بيسكن|بتسكن|بيشتغل|بتشتغل|بيدرس|بتدرس|متزوج|متجوز|خاطب|عنده (ولاد|بنت|ابن)|من (عمان|اربد|الزرقاء|مدينة)|name is|lives in|works as)/i;
 

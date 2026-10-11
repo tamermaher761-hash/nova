@@ -10,6 +10,8 @@ import * as reminders from "@/server/services/reminder.service";
 import { resolveFollowUp } from "@/server/followups/dispatcher";
 import * as memory from "@/server/services/memory.service";
 import * as goals from "@/server/services/goal.service";
+import * as expenses from "@/server/services/expense.service";
+import { recall } from "./recall";
 import type { GoalDTO } from "@/server/services/goal.service";
 import { findFreeSlots, whatNow } from "@/server/planning/planner";
 import { endOfLocalDayUtc, localDayRange, localToUtc } from "@/lib/time";
@@ -369,16 +371,18 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
 
     remember: tool({
       description:
-        "Save a durable fact about the user (routine, preference, personal fact). Not for one-off events/tasks. Without an explicit ask a consent card is shown — don't also ask in text.",
+        "Save a durable fact about the user (routine, preference, personal fact), or an EPISODE: a specific moment or something a named person said/did, with person + when. Not for one-off events/tasks. Without an explicit ask a consent card is shown — don't also ask in text.",
       inputSchema: z.object({
         content: z.string().min(3).max(300).describe("One short sentence in the user's language, third person is fine: 'بيدرس بالليل'"),
         category: z.enum(memory.MEMORY_CATEGORIES),
         reason: z.string().max(300).describe("Why this is useful to remember (shown on the Memory page)"),
         user_explicitly_asked: z.boolean().describe("true ONLY if the user's own message says to remember/save it ('تذكّر إنو…', 'احفظ إنو…')"),
+        person: z.string().max(60).optional().describe("Who it is about, if a person: 'أحمد', 'ستي'"),
+        when: DATE.optional().describe("EPISODE only: the day it happened"),
       }),
       execute: (i) =>
         safe(async () =>
-          perform("save_memory", { content: i.content, category: i.category, reason: i.reason }, `🧠 بدك أتذكّر هالمعلومة؟ «${i.content}»`, {
+          perform("save_memory", { content: i.content, category: i.category, reason: i.reason, person: i.person, happenedOn: i.category === "EPISODE" ? i.when : undefined }, `🧠 بدك أتذكّر هالمعلومة؟ «${i.content}»`, {
             userAsked: i.user_explicitly_asked || opts.autoMemory,
           }),
         ),
@@ -675,25 +679,60 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
 
     search_history: tool({
       description:
-        "Search everything said in past chats (incl. cleared) by words, when they refer to something not in recent messages ('شو قلتلك عن…').",
-      inputSchema: z.object({ query: z.string().min(2).max(80).describe("1–3 key words, e.g. 'السفر' or 'خالي'") }),
-      execute: ({ query }) =>
+        "Search EVERYTHING Oplex knows about their life: past chats (incl. cleared), memories (moments with people and dates), notes, tasks, events and spending. Use when they refer to something not in recent messages ('شو قلتلك عن…', 'شو حكالي أحمد؟', 'متى آخر مرة…'). Add person / dates when they mention them ('الأسبوع الماضي' → from/to).",
+      inputSchema: z.object({
+        query: z.string().min(2).max(80).describe("1–3 key words, e.g. 'السفر' or 'خالي'"),
+        person: z.string().max(60).optional().describe("A person's name or relation to focus on"),
+        from: DATE.optional(),
+        to: DATE.optional(),
+      }),
+      execute: (i) => safe(() => recall(ctx, { query: i.query, person: i.person, from: i.from, to: i.to })),
+    }),
+
+    add_expense: tool({
+      description:
+        "Record money the user SPENT or RECEIVED that already happened ('صرفت 5 دنانير قهوة', 'دفعت فاتورة الكهربا 23', 'قبضت راتبي 600'). Not for plans or to-dos ('لازم أدفع…' is a task). Default currency JOD; category from the place/what it was.",
+      inputSchema: z.object({
+        amount: z.number().positive().describe("This operation's amount"),
+        currency: z.string().max(3).optional().describe("3 letters; JOD unless they say otherwise"),
+        kind: z.enum(["EXPENSE", "INCOME"]).optional(),
+        merchant: z.string().max(80).optional().describe("Where / to whom"),
+        category: z.enum(expenses.EXPENSE_CATEGORIES).optional(),
+        note: z.string().max(200).optional(),
+        date: DATE.optional().describe("Local day; today when not said"),
+      }),
+      execute: (i) => safe(() => perform("add_expense", { amount: i.amount, currency: i.currency, kind: i.kind, merchant: i.merchant, category: i.category, note: i.note, date: i.date }, `💸 ${i.kind === "INCOME" ? "دخل" : "مصروف"}: ${i.amount} ${i.currency ?? "JOD"}${i.merchant ? ` — ${i.merchant}` : ""}`)),
+    }),
+
+    list_expenses: tool({
+      description: "List what they spent or received, newest first (filter by dates, category, words in the place/note). For 'شو صرفت عند…', 'آخر مصاريفي'.",
+      inputSchema: z.object({ from: DATE.optional(), to: DATE.optional(), category: z.enum(expenses.EXPENSE_CATEGORIES).optional(), search: z.string().max(60).optional(), kind: z.enum(["EXPENSE", "INCOME"]).optional(), limit: z.number().int().min(1).max(30).optional() }),
+      execute: (i) =>
         safe(async () => {
-          const words = query.split(/\s+/).filter((w) => w.length >= 2).slice(0, 3);
-          const rows = await db.message.findMany({
-            where: { userId: ctx.userId, role: { in: ["USER", "ASSISTANT"] }, AND: words.map((w) => ({ content: { contains: w, mode: "insensitive" } })) },
-            orderBy: { createdAt: "desc" },
-            take: 8,
-            select: { role: true, content: true, createdAt: true },
-          });
-          return {
-            matches: rows.map((m) => ({
-              when: DateTime.fromJSDate(m.createdAt, { zone: ctx.timezone }).toFormat("yyyy-MM-dd HH:mm"),
-              who: m.role === "USER" ? "user" : "nova",
-              text: m.content.length > 300 ? m.content.slice(0, 300) + "…" : m.content,
-            })),
-          };
+          const rows = await expenses.listExpenses(ctx, { from: i.from, to: i.to, category: i.category, search: i.search, kind: i.kind, limit: i.limit ?? 15 });
+          return { expenses: rows.map((e) => ({ id: e.id, when: `${e.date} ${e.time}`, amount: e.amount, currency: e.currency, kind: e.kind, merchant: e.merchant, category: e.category, note: e.note })) };
         }),
+    }),
+
+    expense_summary: tool({
+      description: "Totals for a month or a range: spent, income, by category (with %), top places, biggest purchase, daily average — and last month's total to compare. For 'كم صرفت هالشهر؟', 'وين راحت فلوسي؟', 'كيف ميزانيتي؟'.",
+      inputSchema: z.object({ month: z.string().max(7).optional().describe("YYYY-MM; the current month if nothing else is given"), from: DATE.optional(), to: DATE.optional() }),
+      execute: (i) =>
+        safe(async () => {
+          const month = i.month ?? DateTime.fromJSDate(now(), { zone: ctx.timezone }).toFormat("yyyy-MM");
+          const r = i.from && i.to ? { from: i.from, to: i.to } : expenses.monthRange(month, ctx.timezone);
+          const current = await expenses.summarize(ctx, r.from, r.to);
+          if (i.from && i.to) return current;
+          const prev = expenses.monthRange(DateTime.fromFormat(month, "yyyy-MM", { zone: ctx.timezone }).minus({ months: 1 }).toFormat("yyyy-MM"), ctx.timezone);
+          const before = await expenses.summarize(ctx, prev.from, prev.to);
+          return { ...current, previous_month_spent: Object.fromEntries(before.currencies.map((c) => [c.currency, c.spent])) };
+        }),
+    }),
+
+    delete_expense: tool({
+      description: "Delete a recorded expense (get its id from list_expenses). Needs the user's confirmation.",
+      inputSchema: z.object({ expense_id: z.string() }),
+      execute: ({ expense_id }) => safe(() => perform("delete_expense", { id: expense_id }, "حذف مصروف")),
     }),
 
     ask_user: tool({

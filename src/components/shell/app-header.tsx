@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { Brain, CalendarDays, Gauge, LayoutDashboard, ListChecks, Settings, ShieldCheck, Target, type LucideIcon } from "lucide-react";
+import { Brain, CalendarDays, Gauge, LayoutDashboard, ListChecks, Settings, ShieldCheck, Target, Wallet, type LucideIcon } from "lucide-react";
 import { HeaderCluster } from "./header-cluster";
 import { useT } from "@/lib/i18n/client";
 
@@ -10,6 +10,7 @@ const SECTIONS: { prefix: string; title: string; icon: LucideIcon }[] = [
   { prefix: "/tasks", title: "المهام", icon: ListChecks },
   { prefix: "/calendar", title: "التقويم", icon: CalendarDays },
   { prefix: "/goals", title: "الأهداف", icon: Target },
+  { prefix: "/expenses", title: "المصاريف", icon: Wallet },
   { prefix: "/memory", title: "الذاكرة", icon: Brain },
   { prefix: "/usage", title: "الاستهلاك", icon: Gauge },
   { prefix: "/settings", title: "الإعدادات", icon: Settings },

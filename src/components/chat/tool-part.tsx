@@ -33,6 +33,10 @@ const RUNNING_LABEL: Record<string, string> = {
   route_to: "عم أحسب المسافة",
   find_nearby: "عم أدوّر عالخريطة",
   search_history: "عم دوّر بمحادثاتنا",
+  add_expense: "عم أسجّل المصروف",
+  list_expenses: "عم شوف مصاريفك",
+  expense_summary: "عم أحسب مصاريفك",
+  delete_expense: "حذف مصروف",
   browser_search: "عم دوّر عالنت",
   check_link: "عم أفتح الرابط وأفحصه",
   save_place: "عم احفظ المكان",
@@ -116,6 +120,7 @@ export function ToolPart({
     );
   }
   if (name === "search_history") return <Chip>{t("رجعت لمحادثاتنا القديمة")}</Chip>;
+  if (name === "expense_summary" || name === "list_expenses") return <Chip>{t("رجعت لمصاريفك")}</Chip>;
   if (name === "save_place" && (output as { saved?: string })?.saved) return <Chip tone="ok">{t("حفظت «{name}»", { name: (output as { saved: string }).saved })}</Chip>;
   if (name === "where_was_i") return <Chip>{t("رجعت لسجل أماكنك")}</Chip>;
   if (out.status === "done" && out.card) return <ResultCard card={out.card} index={index} />;

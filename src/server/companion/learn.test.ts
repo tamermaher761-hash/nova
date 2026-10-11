@@ -115,10 +115,10 @@ describe("learning after a turn", () => {
     await db.message.create({ data: { userId: ctx.userId, conversationId, role: "USER", content: "بدي أسافر على تركيا بالصيف مع صحابي", createdAt: new Date("2026-06-01T10:00:00Z") } });
     await db.conversation.update({ where: { id: conversationId }, data: { archivedAt: new Date() } });
     const tools = buildTools(ctx, { conversationId, confirmationMode: "SMART" });
-    const r = (await tools.search_history.execute!({ query: "تركيا" }, { toolCallId: "x", messages: [], context: {} } as never)) as { matches: { text: string; when: string }[] };
-    assert.equal(r.matches.length, 1);
-    assert.match(r.matches[0].text, /تركيا/);
-    assert.match(r.matches[0].when, /^2026-06-01/);
+    const r = (await tools.search_history.execute!({ query: "تركيا" }, { toolCallId: "x", messages: [], context: {} } as never)) as { messages: { text: string; when: string }[] };
+    assert.equal(r.messages.length, 1);
+    assert.match(r.messages[0].text, /تركيا/);
+    assert.match(r.messages[0].when, /^2026-06-01/);
   });
 });
 

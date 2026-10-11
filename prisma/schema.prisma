@@ -74,6 +74,7 @@ enum MemoryCategory {
   FACT
   GOAL
   RELATIONSHIP
+  EPISODE // something that happened / someone said, with a date and (often) a person
   OTHER
 }
 
@@ -147,6 +148,7 @@ enum EntityType {
   FOLLOW_UP
   CONVERSATION
   PREFERENCE
+  EXPENSE
 }
 
 enum ActorType {
@@ -159,6 +161,29 @@ enum Source {
   MANUAL
   AI_CHAT
   SYSTEM
+  SMS // a bank text message sent from the phone
+}
+
+enum ExpenseKind {
+  EXPENSE
+  INCOME
+}
+
+enum ExpenseCategory {
+  FOOD
+  GROCERIES
+  TRANSPORT
+  FUEL
+  BILLS
+  RENT
+  SHOPPING
+  HEALTH
+  EDUCATION
+  ENTERTAINMENT
+  TRAVEL
+  TRANSFER
+  SALARY
+  OTHER
 }
 
 // -----------------------------------------------------------------------------
@@ -206,6 +231,8 @@ model User {
   focusSessions     FocusSession[]
   supportTickets    SupportTicket[]
   twoFactors        TwoFactor[]
+  expenses          Expense[]
+  ingestTokens      IngestToken[]
 
   @@map("user")
 }
@@ -552,6 +579,8 @@ model Memory {
   content  String // "Prefers studying at night"
   category MemoryCategory @default(OTHER)
   reason   String? // why Oplex proposed saving it (shown on the Memory page)
+  person      String? // who it is about («أحمد», «ستي»): lets Oplex answer «شو حكالي أحمد؟»
+  happenedAt  DateTime? // when it happened (episodes)
   status   MemoryStatus   @default(PROPOSED)
 
   sourceMessageId String?
@@ -969,4 +998,43 @@ model TwoFactor {
   @@index([secret])
   @@index([userId])
   @@map("two_factor")
+}
+
+// -----------------------------------------------------------------------------
+// Money: what the user spends and earns (typed, said to Oplex, or read from a bank text message)
+// -----------------------------------------------------------------------------
+model Expense {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        ExpenseKind     @default(EXPENSE)
+  amount      Decimal         @db.Decimal(14, 3)
+  currency    String          @default("JOD") @db.VarChar(3)
+  merchant    String?
+  category    ExpenseCategory @default(OTHER)
+  note        String?
+  spentAt     DateTime
+  source      Source          @default(MANUAL)
+  /// Hash of the bank message it came from (never the message itself): the same text sent twice is one expense.
+  fingerprint String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([userId, fingerprint])
+  @@index([userId, spentAt(sort: Desc)])
+  @@map("expense")
+}
+
+/// A secret the phone uses to send bank texts to /api/expenses/sms. Only its hash is stored.
+model IngestToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @default("Phone")
+  tokenHash  String    @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@map("ingest_token")
 }

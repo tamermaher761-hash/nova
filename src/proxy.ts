@@ -12,7 +12,7 @@ import { crossSiteRequest } from "@/server/security/origin";
  * API calls pass through here too, for one check only: a POST/PUT/PATCH/DELETE that comes from another website is refused (see origin.ts).
  */
 const AUTH_PAGES = ["/sign-in", "/sign-up", "/forgot-password"];
-const ACCOUNT_AREAS = ["/chat", "/tasks", "/calendar", "/goals", "/memory", "/usage", "/support", "/settings", "/dashboard", "/admin"];
+const ACCOUNT_AREAS = ["/chat", "/tasks", "/calendar", "/goals", "/expenses", "/memory", "/usage", "/support", "/settings", "/dashboard", "/admin"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

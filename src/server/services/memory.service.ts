@@ -11,20 +11,24 @@ import { clock, type ServiceContext } from "./context";
  * every item keeps WHY and WHEN it was saved, and the user can edit/delete
  * anything from the Memory page. Deleting is a hard delete (privacy).
  */
-export const MEMORY_CATEGORIES = ["PREFERENCE", "ROUTINE", "FACT", "GOAL", "RELATIONSHIP", "OTHER"] as const;
+export const MEMORY_CATEGORIES = ["PREFERENCE", "ROUTINE", "FACT", "GOAL", "RELATIONSHIP", "EPISODE", "OTHER"] as const;
 
 const MemoryInput = z.object({
   content: z.string().trim().min(3).max(300),
   category: z.enum(MEMORY_CATEGORIES).default("OTHER"),
   reason: z.string().trim().max(300).optional(),
+  person: z.string().trim().max(60).nullish(), // who it is about
+  happenedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(), // when it happened (a day)
 });
 
-export type MemoryDTO = { id: string; content: string; category: MemoryCategory; reason: string | null; createdAt: string; updatedAt: string };
-const toDTO = (m: { id: string; content: string; category: MemoryCategory; reason: string | null; createdAt: Date; updatedAt: Date }): MemoryDTO => ({
+export type MemoryDTO = { id: string; content: string; category: MemoryCategory; reason: string | null; person: string | null; happenedOn: string | null; createdAt: string; updatedAt: string };
+const toDTO = (m: { id: string; content: string; category: MemoryCategory; reason: string | null; person: string | null; happenedAt: Date | null; createdAt: Date; updatedAt: Date }): MemoryDTO => ({
   id: m.id,
   content: m.content,
   category: m.category,
   reason: m.reason,
+  person: m.person,
+  happenedOn: m.happenedAt ? m.happenedAt.toISOString().slice(0, 10) : null, // stored at noon UTC: the same day everywhere
   createdAt: m.createdAt.toISOString(),
   updatedAt: m.updatedAt.toISOString(),
 });
@@ -44,7 +48,16 @@ export async function saveMemory(ctx: ServiceContext, input: unknown): Promise<M
     const saved = dup
       ? await tx.memory.update({ where: { id: dup.id }, data: { updatedAt: now } })
       : await tx.memory.create({
-          data: { userId: ctx.userId, content: p.data.content, category: p.data.category, reason: p.data.reason ?? null, status: "ACTIVE", confirmedAt: now },
+          data: {
+            userId: ctx.userId,
+            content: p.data.content,
+            category: p.data.category,
+            reason: p.data.reason ?? null,
+            person: p.data.person || null,
+            happenedAt: p.data.happenedOn ? new Date(`${p.data.happenedOn}T12:00:00Z`) : null,
+            status: "ACTIVE",
+            confirmedAt: now,
+          },
         });
     await logActivity(tx, { userId: ctx.userId, actor: ctx.actor, action: "memory.saved", entityType: "MEMORY", entityId: saved.id, summary: "حفظت معلومة بالذاكرة" });
     return saved;

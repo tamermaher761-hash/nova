@@ -8,7 +8,7 @@ import { deleteMemoryAction, updateMemoryAction } from "@/server/actions/plannin
 import type { MemoryDTO } from "@/server/services/memory.service";
 import { useLocale, useT } from "@/lib/i18n/client";
 
-const CATEGORY: Record<string, string> = { PREFERENCE: "تفضيل", ROUTINE: "روتين", FACT: "معلومة", GOAL: "هدف", RELATIONSHIP: "علاقات", OTHER: "أخرى" };
+const CATEGORY: Record<string, string> = { PREFERENCE: "تفضيل", ROUTINE: "روتين", FACT: "معلومة", GOAL: "هدف", RELATIONSHIP: "علاقات", EPISODE: "موقف", OTHER: "أخرى" };
 
 export function MemoryList({ items }: { items: MemoryDTO[] }) {
   const t = useT();
@@ -63,6 +63,8 @@ export function MemoryList({ items }: { items: MemoryDTO[] }) {
               </div>
               <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-faint">
                 <span>{t(CATEGORY[m.category] ?? m.category)}</span>
+                {m.person && <span>{m.person}</span>}
+                {m.happenedOn && <span>{DateTime.fromISO(m.happenedOn).setLocale(locale).toFormat("d LLLL yyyy")}</span>}
                 {m.reason && <span>{t("ليش: {reason}", { reason: m.reason })}</span>}
                 <span>{DateTime.fromISO(m.createdAt).setLocale(locale).toFormat("d LLLL yyyy")}</span>
               </p>

@@ -1,5 +1,6 @@
 import "server-only";
 import { generateText, type LanguageModel } from "ai";
+import { DateTime } from "luxon";
 import { db } from "@/server/db/client";
 import * as memory from "@/server/services/memory.service";
 import type { ServiceContext } from "@/server/services/context";
@@ -100,18 +101,21 @@ async function extractMemories(opts: LearnOpts, userMessages: string[]) {
       "You extract DURABLE personal facts about the user from their recent chat messages, for a personal assistant's long-term memory. " +
       "Only things that stay true for weeks or more: preferences, routines, relationships (names + relation), work/study, goals, likes/dislikes, important life facts, how they like to be helped. " +
       "NOT one-off plans, events, tasks or reminders. NEVER passwords, card/ID/account numbers, salary/debts, health conditions or medication, or anything about self-harm. " +
-      "Skip anything already known. Write each fact as one short sentence in the user's dialect, third person. " +
-      'Return ONLY JSON: [{"content": "...", "category": "PREFERENCE|ROUTINE|FACT|GOAL|RELATIONSHIP|OTHER"}] — or [] if nothing new.',
-    prompt: `Already known (related only):\n${related.map((m) => `- ${m.content}`).join("\n") || "- (nothing related)"}\n\nUser's recent messages:\n${userMessages.map((t) => `- ${t}`).join("\n")}`,
+      "ALSO moments worth remembering later, as category EPISODE: something that happened to them, or that a named person said / did / told them (a promise, news, advice, a decision), " +
+      'with "person" (the name or relation, e.g. "أحمد", "ستي") and "when" (YYYY-MM-DD; use today when they say it just happened, work out «أمس» / «الأسبوع الماضي» from today; null if unknown). Only if it is specific and would matter in a month. ' +
+      "Skip anything already known. Write each fact as one short sentence in the user's dialect, third person, including the person's name. " +
+      'Return ONLY JSON: [{"content": "...", "category": "PREFERENCE|ROUTINE|FACT|GOAL|RELATIONSHIP|EPISODE|OTHER", "person": string|null, "when": "YYYY-MM-DD"|null}] — or [] if nothing new.',
+    prompt: `Today is ${DateTime.fromJSDate(ctx.now ?? new Date(), { zone: ctx.timezone }).toFormat("yyyy-MM-dd")}.\nAlready known (related only):\n${related.map((m) => `- ${m.content}`).join("\n") || "- (nothing related)"}\n\nUser's recent messages:\n${userMessages.map((t) => `- ${t}`).join("\n")}`,
   });
-  const facts = parseJson<{ content?: string; category?: string }[]>(text);
+  const facts = parseJson<{ content?: string; category?: string; person?: string | null; when?: string | null }[]>(text);
   if (!Array.isArray(facts)) return;
   const have = new Set(known.map((m) => m.content.trim()));
   for (const f of facts.slice(0, 3)) {
     const c = f.content?.trim();
     if (!c || c.length < 4 || c.length > 300 || have.has(c) || SENSITIVE.test(c)) continue;
     const category = (memory.MEMORY_CATEGORIES as readonly string[]).includes(f.category ?? "") ? f.category : "OTHER";
-    await memory.saveMemory({ ...ctx, actor: "AI" }, { content: c, category, reason: "تعلّمتها من محادثتنا تلقائياً" });
+    const when = /^\d{4}-\d{2}-\d{2}$/.test(f.when ?? "") ? f.when : null;
+    await memory.saveMemory({ ...ctx, actor: "AI" }, { content: c, category, reason: "تعلّمتها من محادثتنا تلقائياً", person: typeof f.person === "string" ? f.person.slice(0, 60) : null, happenedOn: category === "EPISODE" ? when : null });
     console.log("[learn] remembered:", c);
   }
 }

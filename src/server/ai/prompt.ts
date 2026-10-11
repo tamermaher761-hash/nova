@@ -93,7 +93,7 @@ export async function buildPrompt(
 
   // ── memories ──
   const withIds = full || needsMemoryIds(`${query}`); // ids only matter for forgetting
-  const memLine = (m: { id: string; content: string }) => (withIds ? `- [${id(m.id)}] ${m.content}` : `- ${m.content}`);
+  const memLine = (m: { id: string; content: string; happenedOn?: string | null }) => `- ${withIds ? `[${id(m.id)}] ` : ""}${m.happenedOn ? `(${m.happenedOn}) ` : ""}${m.content}`;
   const memLines = full ? memories.slice(0, extra.lean ? 20 : 40).map(memLine) : fitLines(selectMemories(memories, `${query} ${extra.recent ?? ""}`, { small: extra.tier === "lite" }).map(memLine), BUDGET.memories);
 
   // ── events: the days asked about; else the coming week when events are the topic; plus any whose title matches the message ──

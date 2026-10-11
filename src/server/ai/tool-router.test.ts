@@ -7,6 +7,7 @@ const ALL = [
   "get_agenda", "search_events", "create_event", "update_event", "delete_event", "list_tasks", "search_tasks", "create_task", "update_task", "complete_task", "delete_task",
   "list_reminders", "create_reminder", "cancel_reminder", "ask_user", "find_free_time", "what_should_i_do_now", "list_goals", "create_goal", "complete_milestone", "set_goal_status",
   "link_task_to_goal", "delete_goal", "remember", "forget_memory", "get_weather", "find_nearby", "save_place", "where_was_i", "delete_place", "search_history", "resolve_follow_up", "browser_search", "get_activity", "route_to",
+  "add_expense", "list_expenses", "expense_summary", "delete_expense",
 ];
 const now = DateTime.fromISO("2026-10-08T12:00", { zone: "Asia/Amman" });
 const plan = (text: string, o: Partial<{ recent: string; awaitingFollowUp: boolean; autoMemory: boolean; locationHistory: boolean; previousUsedTools: boolean }> = {}): Plan =>
@@ -118,5 +119,19 @@ describe("turn planner (the token diet)", () => {
   test("a typical organizer message costs a fraction of the full tool set", () => {
     assert.ok(plan("ضيفلي مهمة أشتري خبز").tools.length <= 6);
     assert.ok(plan("شو عندي بكرا؟").tools.length <= 6);
+  });
+});
+
+describe("money talk gets the spending tools, not the organizer", () => {
+  test("«صرفت 5 دنانير قهوة» / «كم صرفت هالشهر؟» / «قبضت راتبي»", () => {
+    for (const t of ["صرفت 5 دنانير على القهوة", "كم صرفت هالشهر؟", "قبضت راتبي 600", "دفعت فاتورة الكهربا 23", "how much did I spend this month"]) {
+      const p = plan(t);
+      assert.ok(p.tools.includes("add_expense") && p.tools.includes("expense_summary"), t);
+      assert.notEqual(p.tier, "organizer", t);
+    }
+  });
+  test("ordinary chat does not carry them", () => {
+    assert.ok(plan("مرحبا كيفك").tools.every((x) => !x.includes("expense")));
+    assert.ok(plan("اشرحلي قانون نيوتن الثاني").tools.every((x) => !x.includes("expense")));
   });
 });
