@@ -5,6 +5,7 @@ import { isAdminEmail } from "@/server/billing/plans";
 import { addCredits, decidePaymentRequest, grantPro } from "@/server/billing/credits";
 import { findUserByEmail } from "@/server/billing/admin";
 import { db } from "@/server/db/client";
+import { MAINTENANCE_PAGE_KEYS } from "@/lib/maintenance-pages";
 import { audit, saveSettings, SETTING_DEFAULTS, type RuntimeSettings } from "@/server/admin/settings";
 import net from "node:net";
 import { dropBlockedCache } from "@/server/security/shield";
@@ -151,7 +152,7 @@ export async function saveSettingsAction(_prev: AdminResult, form: FormData): Pr
   const minutes = Math.max(0, Math.min(60 * 24 * 7, Math.floor(Number(form.get("maintenanceMinutes") ?? 0)) || 0));
   const keepUntil = String(form.get("maintenanceUntil") ?? ""); // the estimate already saved (kept when the minutes box is left empty)
   const maintenanceUntil = !maintenance ? "" : minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : keepUntil;
-  const saved = await saveSettings({ ...numbers, maintenance, maintenanceUntil, maintenanceMessage: String(form.get("maintenanceMessage") ?? ""), announcement: String(form.get("announcement") ?? "").trim(), linkCheck: form.get("linkCheck") === "on" });
+  const saved = await saveSettings({ ...numbers, maintenance, maintenanceUntil, maintenanceMessage: String(form.get("maintenanceMessage") ?? ""), announcement: String(form.get("announcement") ?? "").trim(), pagesDown: form.getAll("pagesDown").map(String).filter((k) => MAINTENANCE_PAGE_KEYS.includes(k)), pagesMessage: String(form.get("pagesMessage") ?? ""), linkCheck: form.get("linkCheck") === "on" });
   await audit(admin.email, "settings.save", null, JSON.stringify(saved).slice(0, 280));
   refresh();
   return ok("انحفظت الإعدادات وبتشتغل فوراً.");

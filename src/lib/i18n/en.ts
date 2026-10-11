@@ -1048,4 +1048,8 @@ export const EN: Record<string, string> = {
   "عم أحسب مصاريفك": "Adding up your spending",
   "حذف مصروف": "Delete an expense",
   "رجعت لمصاريفك": "Checked your spending",
+  "هالصفحة بالصيانة للناس. إنت كأدمن بتقدر تكمّل عادي.": "This page is under maintenance for everyone else. As an admin you can carry on.",
+  "هالصفحة بالصيانة": "This page is under maintenance",
+  "ارجع لـ Oplex": "Back to Oplex",
+  "هالصفحة بالصيانة هلق، برجع بعد شوي.": "This page is under maintenance right now. We'll be back shortly.",
 };

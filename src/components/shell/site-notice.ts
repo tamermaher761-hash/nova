@@ -5,6 +5,8 @@ import { useEffect, useSyncExternalStore } from "react";
 export type SiteNotice = {
   text: string | null;
   maintenance: { message: string; until: string | null; /** an admin can keep using the app */ bypass: boolean } | null;
+  /** Pages closed one by one (see maintenance-pages.ts). */
+  pages?: { keys: string[]; message: string; bypass: boolean } | null;
 };
 
 // Shared by the banner, the chat and the guest chat: one request, refreshed now and then (maintenance can start while someone is chatting).

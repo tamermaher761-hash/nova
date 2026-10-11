@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { saveSettingsAction, type AdminResult } from "@/server/actions/admin";
 import type { RuntimeSettings } from "@/server/admin/settings";
+import { MAINTENANCE_PAGES } from "@/lib/maintenance-pages";
 
 const field = "h-11 w-full min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[14px] font-light tabular-nums outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]";
 
@@ -53,6 +54,22 @@ export function SettingsForm({ values, defaults }: { values: RuntimeSettings; de
           <input name="maintenanceMinutes" type="number" min={0} placeholder={values.maintenanceUntil ? "اتركه فاضي لتبقي الوقت الحالي" : "مثلاً 30"} className={field} />
           <span className="text-[11.5px] text-faint">بيظهر للناس عدّاد تنازلي. {values.maintenance && values.maintenanceUntil ? `الحالي: ${new Date(values.maintenanceUntil).toLocaleString("ar-u-nu-latn", { dateStyle: "short", timeStyle: "short" })}` : ""}</span>
         </label>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-xl font-light">صفحات بالصيانة</h2>
+        <p className="mb-5 text-[13.5px] font-light text-muted">اختار الصفحات اللي بدك تسكّرها لحالها والباقي بيضل شغّال. الناس بيشوفوا شاشة صيانة مكانها، وإنت كأدمن بتضل تفتحها. بتتسكّر وبتنفتح خلال دقيقة بدون ما حدا يعمل تحديث.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {MAINTENANCE_PAGES.map((p) => (
+            <label key={p.key} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-3 text-[14px] font-light transition-colors has-[:checked]:border-accent/50 has-[:checked]:bg-accent/[0.07]">
+              <input type="checkbox" name="pagesDown" value={p.key} defaultChecked={values.pagesDown.includes(p.key)} className="size-4 accent-[#5b7cff]" />
+              {p.label}
+              <span dir="ltr" className="ms-auto text-[11.5px] text-faint">{p.href}</span>
+            </label>
+          ))}
+        </div>
+        <input name="pagesMessage" defaultValue={values.pagesMessage} maxLength={200} aria-label="رسالة الصفحات المسكّرة" className={`${field} mt-4`} />
+        <p className="mt-2 text-[11.5px] text-faint">هاي الرسالة بتظهر على كل صفحة مسكّرة. ملاحظة: بتسكّر الصفحة قدام الناس، وما بتوقف الخدمات اللي وراها (الشات الكامل بوضع الصيانة فوق).</p>
       </section>
 
       <section>

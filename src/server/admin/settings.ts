@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/server/db/client";
 import { PLANS } from "@/server/billing/plans";
+import { MAINTENANCE_PAGE_KEYS } from "@/lib/maintenance-pages";
 
 /**
  * What the owner can change while the app runs. A value saved here wins over the .env default; clearing it goes back to the default.
@@ -18,6 +19,10 @@ export type RuntimeSettings = {
   maintenanceMessage: string;
   /** When the owner expects to be back (ISO time), shown as a countdown. Empty = no estimate. */
   maintenanceUntil: string;
+  /** Pages closed one by one (keys of MAINTENANCE_PAGES): the rest of the app keeps working. */
+  pagesDown: string[];
+  /** What the closed pages say. */
+  pagesMessage: string;
   /** A line shown at the top of the app for everyone. Empty = none. */
   announcement: string;
   /** Oplex may open the links people send it (and check them for scams). */
@@ -33,6 +38,8 @@ export const SETTING_DEFAULTS: RuntimeSettings = {
   maintenance: false,
   maintenanceMessage: "Oplex بالصيانة هلق، برجع بعد شوي.",
   maintenanceUntil: "",
+  pagesDown: [],
+  pagesMessage: "هالصفحة بالصيانة هلق، برجع بعد شوي.",
   announcement: "",
   linkCheck: true,
 };
@@ -52,6 +59,8 @@ function parse(rows: { key: string; value: string }[]): RuntimeSettings {
     } else if (r.key === "maintenance") out.maintenance = r.value === "true";
     else if (r.key === "maintenanceMessage" && r.value.trim()) out.maintenanceMessage = r.value.slice(0, 200);
     else if (r.key === "maintenanceUntil") out.maintenanceUntil = Number.isNaN(Date.parse(r.value)) ? "" : new Date(r.value).toISOString();
+    else if (r.key === "pagesDown") out.pagesDown = [...new Set(r.value.split(",").map((k) => k.trim()).filter((k) => MAINTENANCE_PAGE_KEYS.includes(k)))];
+    else if (r.key === "pagesMessage" && r.value.trim()) out.pagesMessage = r.value.slice(0, 200);
     else if (r.key === "linkCheck") out.linkCheck = r.value !== "false";
     else if (r.key === "announcement") out.announcement = r.value.slice(0, 200);
   }

@@ -44,6 +44,25 @@ describe("settings the owner changes while it runs", () => {
   });
 });
 
+describe("pages under maintenance", () => {
+  test("closed pages round-trip; unknown names are dropped; opening them again leaves nothing stored", async () => {
+    const s = await settings.saveSettings({ pagesDown: ["tasks", "expenses", "nonsense", "tasks"], pagesMessage: "نحدّث المصاريف" });
+    assert.deepEqual(s.pagesDown, ["tasks", "expenses"]);
+    assert.equal(s.pagesMessage, "نحدّث المصاريف");
+    const open = await settings.saveSettings({ pagesDown: [], pagesMessage: settings.SETTING_DEFAULTS.pagesMessage });
+    assert.deepEqual(open.pagesDown, []);
+    assert.equal(await db.appSetting.count({ where: { key: { in: ["pagesDown", "pagesMessage"] } } }), 0);
+  });
+  test("a path belongs to its page, never to a lookalike or to the admin area", async () => {
+    const { pageKeyOf } = await import("@/lib/maintenance-pages");
+    assert.equal(pageKeyOf("/tasks"), "tasks");
+    assert.equal(pageKeyOf("/chat/abc123"), "chat");
+    assert.equal(pageKeyOf("/tasksfoo"), null);
+    assert.equal(pageKeyOf("/admin/settings"), null);
+    assert.equal(pageKeyOf("/"), null);
+  });
+});
+
 describe("finding and reading accounts", () => {
   test("search, filters, and the account page's numbers", async () => {
     const a = await db.user.create({ data: { name: "Alice Pro", email: "alice@t.com" } });

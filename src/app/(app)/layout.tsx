@@ -1,6 +1,7 @@
 import { BottomNav, Sidebar } from "@/components/shell/app-nav";
 import { Announcement } from "@/components/shell/announcement";
 import { AppHeader } from "@/components/shell/app-header";
+import { PageGate } from "@/components/shell/page-gate";
 import { PageLeave } from "@/components/shell/page-transition";
 import { NotificationPoller } from "@/components/notifications/poller";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
@@ -18,7 +19,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <div className="nova-pane pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <Announcement />
         <AppHeader />
-        {children}
+        <PageGate>{children}</PageGate>
       </div>
       <PageLeave />
       <BottomNav />
