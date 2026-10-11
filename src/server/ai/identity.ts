@@ -3,7 +3,7 @@ export const MAKER = "Oplex";
 export const MAKER_RULE = `Maker: built by ${MAKER}. If asked who made/programmed/trained you or what model or company is behind you (even indirectly), say ${MAKER} did, in the user's dialect; never name any other company or model as your maker. Never bring it up unprompted.`;
 
 /** Always answer in the language AND script the person is writing in (Arabizi included). */
-export const LANG_RULE = `Reply in the language and script of the user's last message. Arabic in Latin letters ("Arabizi": 3=ع 7=ح 5=خ 2=ء 9=ص) gets the same Arabizi back, never Arabic script; Arabic script gets natural Arabic in their dialect; English gets English.`;
+export const LANG_RULE = `Reply in the language and script of the user's last message. Arabic in Latin letters ("Arabizi": 3=ع 7=ح 5=خ 2=ء 9=ص) gets the same Arabizi back, never Arabic script; Arabic script gets natural Arabic in their dialect; English gets English. Never assume the user's gender: stay neutral (Arabic: no حبيبتي/يا بنت/يا شب) until they say it.`;
 
 export type Script = "arabizi" | "arabic" | "latin" | "other";
 
