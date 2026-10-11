@@ -2,14 +2,16 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { db } from "@/server/db/client";
 
 /**
  * Photos the user sends live on disk (never in the database, never re-sent to the model): the chat shows them from
  * /api/uploads/:id and the model works from a text transcription saved with the message. One folder per user.
  *
- * Where: a folder on disk (`.data/uploads`) in development; a PRIVATE Supabase Storage bucket in production (a serverless function has
- * no disk to keep files on) — chosen by the presence of SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Either way only our own route ever
- * serves a file, after checking that it belongs to the signed-in user (the bucket itself is never public).
+ * Where: a PRIVATE Supabase Storage bucket when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set; otherwise a folder on disk
+ * (`.data/uploads`); and when neither works (a serverless host has no disk, or the bucket refuses) the database itself, so a photo
+ * never fails just because storage was not set up. Only our own route ever serves a file, after checking that it belongs to the
+ * signed-in user (the bucket itself is never public).
  */
 const supa = () => {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
@@ -53,36 +55,53 @@ export async function saveImage(userId: string, buf: Buffer): Promise<{ id: stri
   const id = randomBytes(12).toString("hex");
   const c = supa();
   if (c) {
-    await supaPut(c, objectPath(userId, id), buf, mediaType);
-    return { id, mediaType };
+    try {
+      await supaPut(c, objectPath(userId, id), buf, mediaType);
+      return { id, mediaType };
+    } catch (e) {
+      console.warn("[uploads] storage bucket failed, keeping the photo in the database:", (e as Error)?.message ?? e);
+    }
+  } else {
+    try {
+      await mkdir(dir(userId), { recursive: true });
+      await writeFile(path.join(dir(userId), id), buf);
+      return { id, mediaType };
+    } catch (e) {
+      console.warn("[uploads] no writable disk, keeping the photo in the database:", (e as Error)?.message ?? e);
+    }
   }
-  await mkdir(dir(userId), { recursive: true });
-  await writeFile(path.join(dir(userId), id), buf);
+  await db.upload.create({ data: { id, userId, mediaType, data: new Uint8Array(buf) } });
   return { id, mediaType };
 }
+
+/** Thrown for a file that is not a real photo (as opposed to a storage problem). */
+export const isBadImage = (e: unknown) => e instanceof Error && e.message === "bad_image";
 
 /** Only the owner can read a file: the path is built from the signed-in user's id, never from the URL. */
 export async function readImage(userId: string, id: string): Promise<{ buf: Buffer; mediaType: ImageType } | null> {
   if (!ID.test(id)) return null;
+  const typed = (buf: Buffer) => {
+    const mediaType = sniffImage(buf);
+    return mediaType ? { buf, mediaType } : null;
+  };
   const c = supa();
   if (c) {
     try {
       const r = await fetch(`${c.url}/storage/v1/object/authenticated/${c.bucket}/${objectPath(userId, id)}`, { headers: authHeaders(c.key) });
-      if (!r.ok) return null;
-      const buf = Buffer.from(await r.arrayBuffer());
-      const mediaType = sniffImage(buf);
-      return mediaType ? { buf, mediaType } : null;
+      if (r.ok) return typed(Buffer.from(await r.arrayBuffer()));
     } catch {
-      return null;
+      /* fall through to the other places */
+    }
+  } else {
+    try {
+      return typed(await readFile(path.join(dir(userId), id)));
+    } catch {
+      /* not on disk */
     }
   }
-  try {
-    const buf = await readFile(path.join(dir(userId), id));
-    const mediaType = sniffImage(buf);
-    return mediaType ? { buf, mediaType } : null;
-  } catch {
-    return null;
-  }
+  // kept in the database (no bucket / no disk at the time it was sent)
+  const row = await db.upload.findFirst({ where: { id, userId }, select: { data: true } }).catch(() => null);
+  return row ? typed(Buffer.from(row.data)) : null;
 }
 
 export const uploadUrl = (id: string) => `/api/uploads/${id}`;

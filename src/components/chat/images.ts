@@ -23,6 +23,17 @@ export async function shrinkImage(file: File, maxEdge = 1600, quality = 0.82): P
 /** More photos → a little smaller each, so the whole message stays light (still sharp enough to read handwriting). */
 export const edgeFor = (count: number) => (count <= 4 ? 1800 : count <= 10 ? 1500 : 1200);
 
+/** Why a photo failed, in the person's words. `e` is what shrinkImage / uploadImage threw. */
+export function uploadFailure(e: unknown): string {
+  const code = e instanceof Error ? e.message : "";
+  if (code === "415") return "الصورة مش مدعومة. استخدم JPEG أو PNG أو WebP.";
+  if (code === "413") return "الصورة كبيرة كثير.";
+  if (code === "429") return "رفعت صور كثير بسرعة. استنى شوي وجرّب.";
+  if (code === "401") return "انتهت جلستك. سجّل دخول وجرّب كمان مرة.";
+  if (/^\d{3}$/.test(code)) return "ما قدرت أحفظ الصورة عالسيرفر. جرّب كمان مرة بعد شوي.";
+  return "ما قدرت أقرأ هالصورة. إذا هي HEIC (آيفون)، غيّر الكاميرا لـ «الأكثر توافقاً» أو جرّب صورة ثانية.";
+}
+
 export async function uploadImage(blob: Blob): Promise<{ id: string; url: string; mediaType: string }> {
   const form = new FormData();
   form.append("file", blob, "photo.jpg");

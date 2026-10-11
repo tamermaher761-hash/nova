@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, AudioLines, Camera, ImagePlus, Mic, Square, Video, 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ToolPart } from "./tool-part";
 import { TypedMarkdown } from "./typed-markdown";
-import { MAX_PHOTOS, edgeFor, shrinkImage, uploadImage } from "./images";
+import { MAX_PHOTOS, edgeFor, shrinkImage, uploadFailure, uploadImage } from "./images";
 import { audioPieces, isVideo, mmss, readVideoFrames, transcribePieces } from "./video";
 import { ModeChips, type PickedMode } from "./mode-chips";
 import { ModelPicker, useChatModel } from "./model-picker";
@@ -371,8 +371,9 @@ export function Chat({
         try {
           const up = await uploadImage(await shrinkImage(a.file, edge));
           setPhotos((cur) => cur.map((x) => (x.key === a.key ? { ...x, url: up.url, mediaType: up.mediaType } : x)));
-        } catch {
+        } catch (e) {
           setPhotos((cur) => cur.map((x) => (x.key === a.key ? { ...x, failed: true } : x)));
+          flash(tx(uploadFailure(e)));
         }
       }
     };

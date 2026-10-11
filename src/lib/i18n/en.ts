@@ -1052,4 +1052,10 @@ export const EN: Record<string, string> = {
   "هالصفحة بالصيانة": "This page is under maintenance",
   "ارجع لـ Oplex": "Back to Oplex",
   "هالصفحة بالصيانة هلق، برجع بعد شوي.": "This page is under maintenance right now. We'll be back shortly.",
+  "الصورة مش مدعومة. استخدم JPEG أو PNG أو WebP.": "That image isn't supported. Use JPEG, PNG or WebP.",
+  "الصورة كبيرة كثير.": "The image is too big.",
+  "رفعت صور كثير بسرعة. استنى شوي وجرّب.": "You uploaded too many photos too fast. Wait a moment and try again.",
+  "انتهت جلستك. سجّل دخول وجرّب كمان مرة.": "Your session ended. Sign in and try again.",
+  "ما قدرت أحفظ الصورة عالسيرفر. جرّب كمان مرة بعد شوي.": "I couldn't save the photo on the server. Try again in a moment.",
+  "ما قدرت أقرأ هالصورة. إذا هي HEIC (آيفون)، غيّر الكاميرا لـ «الأكثر توافقاً» أو جرّب صورة ثانية.": "I couldn't read this photo. If it's HEIC (iPhone), set the camera to “Most Compatible” or try another photo.",
 };
