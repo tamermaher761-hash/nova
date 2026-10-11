@@ -119,7 +119,7 @@ export const SPEECH_PIECE_MAX = 190;
 export function nextSpoken(raw: string, from: number, final: boolean, first: boolean): { piece: string; next: number } | null {
   const rest = raw.slice(from);
   if (!rest.trim()) return null;
-  const min = first ? 18 : 60;
+  const min = first ? 24 : 90; // later pieces are longer: fewer joins between pieces means a smoother voice
   const end = /[.!?؟…]+(?=\s|$)|\n+/g;
   let cut = -1;
   for (let m = end.exec(rest); m; m = end.exec(rest)) {

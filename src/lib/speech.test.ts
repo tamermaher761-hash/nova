@@ -43,8 +43,8 @@ describe("cutting an answer that is still being written into pieces to say", () 
 
   test("nothing is said until a sentence ends; the first piece starts early", () => {
     assert.equal(nextSpoken("أهلا كيف", 0, false, true), null, "no sentence end yet");
-    const a = nextSpoken("أهلا فيك يا صاحبي. كيف بقدر", 0, false, true);
-    assert.equal(a?.piece, "أهلا فيك يا صاحبي.");
+    const a = nextSpoken("أهلا فيك يا صاحبي، كيف بقدر أساعدك اليوم؟ وشو بدك", 0, false, true);
+    assert.equal(a?.piece, "أهلا فيك يا صاحبي، كيف بقدر أساعدك اليوم؟");
   });
   test("short sentences are joined after the first piece; a decimal point is not a sentence end", () => {
     const t = "بدي أحكيلك. إنه الجو حلو اليوم كثير. الحرارة 3.5 درجات فوق المعدل. وبكرة بيصير أبرد شوي. تمام؟";

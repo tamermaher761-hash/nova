@@ -19,11 +19,12 @@ export type Mic = {
 };
 
 const TARGET_RATE = 16_000;
-const END_SILENCE = 1.0; // seconds of quiet that end a sentence
-const MIN_SPEECH = 0.35; // shorter than this is a cough or a click
+const END_SILENCE_SHORT = 1.35; // seconds of quiet that end a short sentence: people pause to think, and cutting them off loses words
+const END_SILENCE = 1.1; // … and a long one
+const MIN_SPEECH = 0.25; // shorter than this is a cough or a click
 const MAX_UTTERANCE = 45; // seconds
 const BARGE_IN = 0.42; // seconds of voice over the assistant before it stops talking
-const PREROLL_BLOCKS = 10; // ≈ 0.4 s kept from before the voice was noticed, so the first word is not cut
+const PREROLL_BLOCKS = 14; // ≈ 0.6 s kept from before the voice was noticed, so the first word is not cut
 
 const rms = (a: Float32Array) => {
   let s = 0;
@@ -94,7 +95,13 @@ export async function openMic(h: {
     }
     const seconds = voicedFor;
     reset();
-    if (seconds >= MIN_SPEECH) h.onUtterance(wav(resample(all, ctx.sampleRate)), seconds);
+    if (seconds < MIN_SPEECH) return;
+    // a quiet microphone is lifted to a normal level: the recognizer misses words it can barely hear
+    let peak = 0;
+    for (let i = 0; i < all.length; i++) peak = Math.max(peak, Math.abs(all[i]));
+    const gain = peak > 0.004 ? Math.min(8, 0.9 / peak) : 1;
+    if (gain > 1.2) for (let i = 0; i < all.length; i++) all[i] *= gain;
+    h.onUtterance(wav(resample(all, ctx.sampleRate)), seconds);
   };
 
   proc.onaudioprocess = (e) => {
@@ -105,7 +112,7 @@ export async function openMic(h: {
     if (mode === "off") return;
 
     floor = level < floor ? floor * 0.8 + level * 0.2 : floor * 0.996 + level * 0.004; // falls quickly, rises slowly
-    const threshold = mode === "speaking" ? Math.max(0.05, floor * 5.5) : Math.max(0.018, floor * 3.2);
+    const threshold = mode === "speaking" ? Math.max(0.05, floor * 5.5) : Math.max(0.014, floor * 2.8);
     const voiced = level > threshold;
 
     if (phase === "idle") {
@@ -139,7 +146,7 @@ export async function openMic(h: {
       } else if (quietFor > 0.3) reset(); // it was a noise over the assistant's voice, not a person
       return;
     }
-    if (quietFor >= END_SILENCE || capturedFor >= MAX_UTTERANCE) finish();
+    if (quietFor >= (voicedFor < 1.5 ? END_SILENCE_SHORT : END_SILENCE) || capturedFor >= MAX_UTTERANCE) finish();
   };
 
   return {
@@ -192,13 +199,16 @@ export function createVoice(h: {
 }) {
   let ctx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
-  let source: AudioBufferSourceNode | null = null;
+  const sources = new Set<AudioBufferSourceNode>();
+  let scheduleEnd = 0; // on the audio clock: when everything scheduled so far has been said
   let gen = 0; // bumped by stop(): everything started before is dropped
   let queue: Item[] = [];
   let running = false;
+  let nativePending = 0;
   let neural = true; // false once the server says it has no voice for us
   let announced = false;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let pulse: ReturnType<typeof setInterval> | null = null;
   let controller = new AbortController();
 
   const audio = () => {
@@ -230,6 +240,19 @@ export function createVoice(h: {
     }
   }
 
+  /** The part of a clip that is actually voice: the synthesizer pads each piece with silence, which would sound like a gap between sentences. */
+  function voiced(b: AudioBuffer): { offset: number; length: number } {
+    const d = b.getChannelData(0);
+    let a = 0;
+    let z = d.length - 1;
+    while (a < z && Math.abs(d[a]) < 0.012) a++;
+    while (z > a && Math.abs(d[z]) < 0.012) z--;
+    const pad = Math.round(b.sampleRate * 0.02);
+    const from = Math.max(0, a - pad);
+    const to = Math.min(d.length, z + pad);
+    return to - from < b.sampleRate * 0.1 ? { offset: 0, length: b.duration } : { offset: from / b.sampleRate, length: (to - from) / b.sampleRate };
+  }
+
   const watch = () => {
     if (timer || !analyser) return;
     const buf = new Float32Array(analyser.fftSize);
@@ -240,30 +263,30 @@ export function createVoice(h: {
   };
   const unwatch = () => {
     if (timer) clearInterval(timer);
-    timer = null;
+    if (pulse) clearInterval(pulse);
+    timer = pulse = null;
     h.onLevel(0);
   };
+  const settle = () => {
+    if (running || queue.length || sources.size || nativePending) return;
+    unwatch();
+    h.onIdle();
+  };
 
-  function say(text: string): Promise<void> {
-    return new Promise((done) => {
-      const synth = window.speechSynthesis;
-      if (!synth) return done();
-      const arabic = isMostlyArabic(text);
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = arabic ? "ar-JO" : "en-US";
-      u.rate = 1.02;
-      const v = browserVoice(arabic ? "ar" : "en");
-      if (v) u.voice = v;
-      const pulse = setInterval(() => h.onLevel(0.25 + 0.2 * Math.abs(Math.sin(Date.now() / 140))), 60);
-      const end = () => {
-        clearInterval(pulse);
-        h.onLevel(0);
-        done();
-      };
-      u.onend = u.onerror = end;
-      synth.speak(u);
-    });
-  }
+  const nativeUtterance = (text: string, onEnd: () => void) => {
+    const synth = window.speechSynthesis;
+    if (!synth) return onEnd();
+    const arabic = isMostlyArabic(text);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = arabic ? "ar-JO" : "en-US";
+    u.rate = 1.02;
+    const v = browserVoice(arabic ? "ar" : "en");
+    if (v) u.voice = v;
+    u.onend = u.onerror = onEnd;
+    h.onPlay();
+    if (!pulse) pulse = setInterval(() => h.onLevel(0.25 + 0.2 * Math.abs(Math.sin(Date.now() / 140))), 60);
+    synth.speak(u); // the browser queues them itself: no gap between sentences
+  };
 
   async function run() {
     if (running) return;
@@ -272,40 +295,55 @@ export function createVoice(h: {
     while (queue.length && mine === gen) {
       const item = queue.shift()!;
       const buffer = await item.audio;
-      if (mine !== gen) break;
+      if (mine !== gen) return;
+      const c = audio();
       if (buffer) {
-        const c = audio();
         if (c.state === "suspended") await c.resume().catch(() => undefined);
-        await new Promise<void>((done) => {
-          const s = c.createBufferSource();
-          s.buffer = buffer;
-          s.connect(analyser!);
-          s.onended = () => done();
-          source = s;
-          watch();
-          h.onPlay();
-          s.start();
-        });
-        source = null;
-        if (!queue.length) unwatch();
-      } else {
+        const { offset, length } = voiced(buffer);
+        const at = Math.max(c.currentTime + 0.03, scheduleEnd - 0.01); // right behind the previous piece
+        const s = c.createBufferSource();
+        s.buffer = buffer;
+        s.connect(analyser!);
+        sources.add(s);
+        s.onended = () => {
+          sources.delete(s);
+          if (mine === gen) settle();
+        };
+        scheduleEnd = at + length;
+        watch();
         h.onPlay();
-        await say(item.text);
+        s.start(at, offset, length);
+      } else {
+        // a piece the neural voice could not do: the browser's voice says it, after what is already playing
+        const wait = Math.max(0, scheduleEnd - c.currentTime);
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait * 1000));
+        if (mine !== gen) return;
+        nativePending++;
+        nativeUtterance(item.text, () => {
+          if (mine !== gen) return;
+          nativePending = Math.max(0, nativePending - 1);
+          settle();
+        });
       }
     }
     if (mine !== gen) return; // stop() was called: it already reset everything
     running = false;
-    if (!queue.length) {
-      unwatch();
-      h.onIdle();
-    }
+    settle();
   }
 
   return {
     /** Add a piece to the end of what is being said. It starts fetching right away. */
     speak(text: string) {
-      const signal = controller.signal;
-      queue.push({ text, audio: fetchPiece(text, signal) });
+      if (!neural && !queue.length && !running) {
+        const mine = gen;
+        nativePending++;
+        return nativeUtterance(text, () => {
+          if (mine !== gen) return;
+          nativePending = Math.max(0, nativePending - 1);
+          settle();
+        });
+      }
+      queue.push({ text, audio: fetchPiece(text, controller.signal) });
       void run();
     },
     /** Silence, now. Anything queued is dropped. */
@@ -314,17 +352,22 @@ export function createVoice(h: {
       queue = [];
       controller.abort();
       controller = new AbortController();
-      try {
-        source?.stop();
-      } catch {
-        /* already ended */
+      for (const s of sources) {
+        s.onended = null;
+        try {
+          s.stop();
+        } catch {
+          /* already ended */
+        }
       }
-      source = null;
+      sources.clear();
+      scheduleEnd = 0;
       window.speechSynthesis?.cancel();
+      nativePending = 0;
       running = false;
       unwatch();
     },
-    busy: () => running || queue.length > 0,
+    busy: () => running || queue.length > 0 || sources.size > 0 || nativePending > 0,
     close() {
       this.stop();
       void ctx?.close().catch(() => undefined);

@@ -159,6 +159,12 @@ export function getTranscribeModel() {
   return null;
 }
 
+/** Voice mode: short sentences, so the most accurate Whisper is worth its extra second (Groq: whisper-large-v3 unless a model is set). */
+export function getVoiceTranscribeModel() {
+  if (env.AI_PROVIDER === "groq" && env.AI_API_KEY && !env.AI_TRANSCRIBE_MODEL) return createGroq({ apiKey: env.AI_API_KEY }).transcription("whisper-large-v3");
+  return null;
+}
+
 /**
  * Background learning (memories, style, summaries) runs on a small, separate model so it
  * never eats the main chat model's per-minute budget.

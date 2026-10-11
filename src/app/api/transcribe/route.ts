@@ -3,7 +3,7 @@ import { experimental_transcribe as transcribe } from "ai";
 import { withUser } from "@/server/http";
 import { guard, throttle, recordEvent } from "@/server/security/shield";
 import { clientIp } from "@/server/security/ip";
-import { AiNotConfiguredError, getTranscribeModel } from "@/server/ai/model";
+import { AiNotConfiguredError, getTranscribeModel, getVoiceTranscribeModel } from "@/server/ai/model";
 
 /** Whisper invents these when it is given silence or music. */
 const PHANTOM = /^\W*(thank you(?: for watching)?|thanks for watching|bye|you|subtitles? by .*|amara\.org.*|شكرا للمشاهدة|شكراً للمشاهدة|اشتركوا في القناة|ترجمة نانسي قنقر|ترجمة .*|♪+)\W*$/i;
@@ -40,8 +40,9 @@ export const POST = withUser(async (ctx, req: NextRequest) => {
   }
   if (!model) return NextResponse.json({ error: "NOT_SUPPORTED" }, { status: 501 });
   try {
-    const hint = /^(ar|en)$/.test(lang) ? { language: lang } : undefined; // «auto» when not given
-    const r = await transcribe({ model, audio: bytes, maxRetries: 1, abortSignal: AbortSignal.timeout(45_000), ...(hint ? { providerOptions: { groq: hint, openai: hint } } : {}) });
+    const vocab = lang === "en" ? "A casual conversation with a personal assistant named Oplex." : "محادثة عادية بالعربي، لهجة أردنية أو شامية، مع مساعد شخصي اسمه Oplex (أوبلكس). مواعيد، مهام، تذكيرات، دراسة.";
+    const hint = { ...(/^(ar|en)$/.test(lang) ? { language: lang } : {}), ...(voice ? { prompt: vocab } : {}) }; // «auto» language when not given
+    const r = await transcribe({ model: voice ? (getVoiceTranscribeModel() ?? model) : model, audio: bytes, maxRetries: 1, abortSignal: AbortSignal.timeout(45_000), ...(Object.keys(hint).length ? { providerOptions: { groq: hint, openai: hint } } : {}) });
     const text = r.text.replace(/\s+/g, " ").trim();
     const junk = voice ? text.length < 2 || PHANTOM_VOICE.test(text) : !text || text.length < 6 || PHANTOM.test(text);
     return NextResponse.json({ text: junk ? "" : text.slice(0, 5000) });
