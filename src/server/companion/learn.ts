@@ -8,9 +8,9 @@ import { estTokens } from "@/server/ai/context-select";
 import { recordLlmCall, type UsageKind } from "@/server/ai/usage";
 
 /**
- * NOVA learns in the background, after the reply is already on screen:
+ * Oplex learns in the background, after the reply is already on screen:
  *  1. durable facts about the user → long-term memory (when auto-memory is on),
- *  2. how the user writes → a short style profile NOVA mirrors,
+ *  2. how the user writes → a short style profile Oplex mirrors,
  *  3. older chat → a rolling summary, so nothing said is "forgotten" when it scrolls out of the window.
  * Each step is best-effort: failures are logged and never reach the user.
  */
@@ -48,7 +48,7 @@ export function parseJson<T>(text: string): T | null {
   }
 }
 
-// Things NOVA must never store automatically, whatever the model proposes.
+// Things Oplex must never store automatically, whatever the model proposes.
 const SENSITIVE = /(كلمة\s?(السر|المرور)|باسورد|password|رقم\s?(البطاقة|الحساب|الهوية|الجواز)|iban|فيزا|visa|cvv|راتب|معاش|دين|ديون|مرض|تشخيص|دواء|أدوية|علاج نفسي|اكتئاب|انتحار|إيذاء)/i;
 
 type LearnOpts = { ctx: ServiceContext; conversationId: string; model: LanguageModel; userText: string; replyText: string; /** Links these background requests to the chat turn in the [usage] log. */ turnId?: string };
@@ -158,9 +158,9 @@ async function foldSummary(opts: LearnOpts) {
   const older = window.slice(0, window.length - keep);
   const text = await ask(opts, "summary_fold", {
     system:
-      "Update the running summary of a long chat between a user and their assistant NOVA. Keep what matters later: decisions, plans, open questions, promises NOVA made, the user's situation and feelings at the time (briefly), names and dates. " +
+      "Update the running summary of a long chat between a user and their assistant Oplex. Keep what matters later: decisions, plans, open questions, promises Oplex made, the user's situation and feelings at the time (briefly), names and dates. " +
       "Drop small talk. Do NOT restate lasting personal facts (job, likes, family, routines): the assistant keeps those in long-term memory — summarize only what happened in THIS chat. Do NOT list events, tasks or reminders (the database has them) — only decisions, reasons and open threads about them. Merge with the current summary and drop what is stale or resolved. Arabic, dense bullets, max 650 characters. Return ONLY the new full summary.",
-    prompt: `Current summary:\n${conv.summary ?? "(empty)"}\n\nNew older messages:\n${older.map((m) => `[${m.createdAt.toISOString().slice(0, 10)}] ${m.role === "USER" ? "المستخدم" : "NOVA"}: ${m.content.slice(0, 400)}`).join("\n")}`,
+    prompt: `Current summary:\n${conv.summary ?? "(empty)"}\n\nNew older messages:\n${older.map((m) => `[${m.createdAt.toISOString().slice(0, 10)}] ${m.role === "USER" ? "المستخدم" : "Oplex"}: ${m.content.slice(0, 400)}`).join("\n")}`,
   });
   const summary = text.trim().slice(0, 800);
   if (summary) await db.conversation.update({ where: { id: conv.id }, data: { summary, summarizedUntil: older[older.length - 1].createdAt } });

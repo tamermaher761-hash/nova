@@ -57,7 +57,7 @@ export function QuickAdd({ defaultDate }: { defaultDate?: string }) {
           type="submit"
           disabled={pending}
           aria-label={t("أضف المهمة")}
-          className="grid size-10 place-items-center rounded-full bg-accent text-accent-ink transition-[opacity,transform,box-shadow] hover:opacity-90 hover:shadow-[0_0_20px_rgb(165_151_255/0.4)] active:scale-90 disabled:opacity-60"
+          className="grid size-10 place-items-center rounded-full bg-accent text-accent-ink transition-[opacity,transform,box-shadow] hover:opacity-90 hover:shadow-[0_0_20px_rgb(91_124_255/0.4)] active:scale-90 disabled:opacity-60"
         >
           <Plus className="size-4" strokeWidth={1.8} aria-hidden />
         </button>

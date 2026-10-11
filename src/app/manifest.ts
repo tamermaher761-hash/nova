@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "NOVA — مساعدك الشخصي",
-    short_name: "NOVA",
+    name: "Oplex — مساعدك الشخصي",
+    short_name: "Oplex",
     description: "مساعد شخصي ذكي بينظّم مواعيدك ومهامك وأهدافك وبيذكّرك فيها.",
     lang: "ar",
     dir: "rtl",
@@ -22,7 +22,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "احكي لـ NOVA", url: "/chat", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "احكي لـ Oplex", url: "/chat", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "التقويم", url: "/calendar" },
     ],
   };

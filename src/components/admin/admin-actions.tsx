@@ -32,7 +32,7 @@ export function DecideButtons({ id }: { id: string }) {
   );
 }
 
-const field = "h-11 w-full min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[14px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)]";
+const field = "h-11 w-full min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[14px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]";
 
 /** A gift or a manual fix: Pro days and/or credits for someone, by email. */
 export function GrantForm({ email }: { email?: string } = {}) {

@@ -21,6 +21,7 @@ function poolConfig(raw: string) {
   if (local) return { connectionString: raw };
   const url = new URL(raw);
   url.searchParams.delete("sslmode");
+  url.searchParams.delete("pgbouncer"); // Supabase's snippet adds it for Prisma's own engine; the pg driver doesn't need it
   return { connectionString: url.toString(), ssl: { rejectUnauthorized: false } };
 }
 

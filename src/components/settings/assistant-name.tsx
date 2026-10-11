@@ -6,7 +6,7 @@ import { setAssistantName } from "@/lib/assistant-name";
 import { Block, Panel, inputClass, primaryButton } from "./ui";
 import { useT } from "@/lib/i18n/client";
 
-/** "What do you want to call your AI?" — shown everywhere instead of NOVA, and the AI answers to it. */
+/** "What do you want to call your AI?" — shown everywhere instead of Oplex, and the AI answers to it. */
 export function AssistantName({ initial }: { initial: string }) {
   const t = useT();
   const [state, action, pending] = useActionState<InstructionsState, FormData>(saveAssistantName, { status: "idle" });
@@ -17,14 +17,14 @@ export function AssistantName({ initial }: { initial: string }) {
   return (
     <form action={action}>
       <Panel>
-        <Block title={t("اسم مساعدك")} hint={t("سمّيه شو ما بدك. بيظهر هالاسم بكل التطبيق وهو بيعرف حاله فيه. اتركه فاضي لترجع «NOVA».")}>
+        <Block title={t("اسم مساعدك")} hint={t("سمّيه شو ما بدك. بيظهر هالاسم بكل التطبيق وهو بيعرف حاله فيه. اتركه فاضي لترجع «Oplex».")}>
       <div className="flex flex-wrap items-center gap-3">
         <input
           name="assistantName"
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={24}
-          placeholder="NOVA"
+          placeholder="Oplex"
           aria-label={t("اسم المساعد")}
           className={`${inputClass} w-56`}
         />

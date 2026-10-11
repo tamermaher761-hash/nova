@@ -28,7 +28,7 @@ async function Content() {
   const items = await listMemories(ctx);
   return (
     <>
-      <PageHero icon={<Brain strokeWidth={1.5} />} eyebrow={t("الذاكرة")} title={t("شو بيعرف NOVA عنك")} subtitle={t("بس الأشياء اللي وافقت عليها. فيك تعدّل أو تحذف أي شي بأي وقت.")} chips={[{ text: t("{length} شي محفوظ", { length: items.length }), tone: "accent" }]} />
+      <PageHero icon={<Brain strokeWidth={1.5} />} eyebrow={t("الذاكرة")} title={t("شو بيعرف Oplex عنك")} subtitle={t("بس الأشياء اللي وافقت عليها. فيك تعدّل أو تحذف أي شي بأي وقت.")} chips={[{ text: t("{length} شي محفوظ", { length: items.length }), tone: "accent" }]} />
       <MemoryList items={items} />
     </>
   );

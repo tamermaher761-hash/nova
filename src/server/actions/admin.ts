@@ -6,7 +6,11 @@ import { addCredits, decidePaymentRequest, grantPro } from "@/server/billing/cre
 import { findUserByEmail } from "@/server/billing/admin";
 import { db } from "@/server/db/client";
 import { audit, saveSettings, SETTING_DEFAULTS, type RuntimeSettings } from "@/server/admin/settings";
-import { DateTime } from "luxon";
+import net from "node:net";
+import { dropBlockedCache } from "@/server/security/shield";
+import { isUnblockable } from "@/server/security/ip";
+import { adminClose, adminReply } from "@/server/support/service";
+import { windowOf } from "@/server/billing/credits";
 
 async function requireAdmin() {
   const user = await requireUser();
@@ -106,17 +110,17 @@ export async function setCreditsAction(userId: string, credits: number): Promise
   return ok(`الرصيد المشترى صار ${n}.`);
 }
 
-/** Give today's allowance back (e.g. after an outage on our side). */
+/** Give this window's allowance back (e.g. after an outage on our side). */
 export async function resetTodayAction(userId: string): Promise<AdminResult> {
   const admin = await requireAdmin();
   const t = await target(userId);
   if (!t.user) return t.error ?? fail("المستخدم مش موجود.");
   const prefs = await db.userPreference.findUnique({ where: { userId }, select: { timezone: true } });
-  const day = DateTime.now().setZone(prefs?.timezone || "UTC").toISODate()!;
+  const day = windowOf(prefs?.timezone || "UTC", new Date());
   await db.creditUsage.deleteMany({ where: { userId, day } });
   await audit(admin.email, "user.reset_today", t.user.email);
   refresh();
-  return ok("رجع رصيد اليوم كامل.");
+  return ok("رجع رصيد هالفترة كامل.");
 }
 
 /** Delete an account and everything it owns. The owner types the email to confirm. */
@@ -147,8 +151,58 @@ export async function saveSettingsAction(_prev: AdminResult, form: FormData): Pr
   const minutes = Math.max(0, Math.min(60 * 24 * 7, Math.floor(Number(form.get("maintenanceMinutes") ?? 0)) || 0));
   const keepUntil = String(form.get("maintenanceUntil") ?? ""); // the estimate already saved (kept when the minutes box is left empty)
   const maintenanceUntil = !maintenance ? "" : minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : keepUntil;
-  const saved = await saveSettings({ ...numbers, maintenance, maintenanceUntil, maintenanceMessage: String(form.get("maintenanceMessage") ?? ""), announcement: String(form.get("announcement") ?? "").trim() });
+  const saved = await saveSettings({ ...numbers, maintenance, maintenanceUntil, maintenanceMessage: String(form.get("maintenanceMessage") ?? ""), announcement: String(form.get("announcement") ?? "").trim(), linkCheck: form.get("linkCheck") === "on" });
   await audit(admin.email, "settings.save", null, JSON.stringify(saved).slice(0, 280));
   refresh();
   return ok("انحفظت الإعدادات وبتشتغل فوراً.");
+}
+
+/** Block an address by hand — for a number of hours, or for good when the hours box is empty. */
+export async function blockIpAction(_prev: AdminResult, form: FormData): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  const ip = String(form.get("ip") ?? "").trim().toLowerCase();
+  if (!/^[0-9a-f:.]{3,45}$/.test(ip) || !(net.isIP(ip) > 0)) return fail("هاد مش عنوان IP صحيح.");
+  if (isUnblockable(ip)) return fail("ما بتقدر تحظر الجهاز المحلي.");
+  const hours = Math.floor(Number(form.get("hours") ?? 0)) || 0;
+  const until = hours > 0 ? new Date(Date.now() + Math.min(hours, 24 * 365) * 3600_000) : null;
+  const reason = String(form.get("reason") ?? "").trim().slice(0, 120) || null;
+  await db.blockedIp.upsert({ where: { ip }, update: { until, reason, auto: false }, create: { ip, until, reason } });
+  dropBlockedCache();
+  await audit(admin.email, "ip.block", ip, `${hours ? `${hours}h` : "دائم"}${reason ? ` · ${reason}` : ""}`);
+  refresh();
+  return ok(hours ? `انحظر ${ip} لمدة ${hours} ساعة.` : `انحظر ${ip} بشكل دائم.`);
+}
+
+export async function unblockIpAction(ip: string): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  await db.blockedIp.deleteMany({ where: { ip } });
+  dropBlockedCache();
+  await audit(admin.email, "ip.unblock", ip);
+  refresh();
+  return ok(`انفكّ الحظر عن ${ip}.`);
+}
+
+/** Answer a support ticket (optionally closing it). The person is notified. */
+export async function replySupportAction(id: string, text: string, close: boolean): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  try {
+    await adminReply(id, text, close);
+  } catch {
+    return fail("ما انبعت الرد (النص فاضي أو التذكرة مش موجودة).");
+  }
+  await audit(admin.email, "support.reply", id, close ? "وسكّرها" : null);
+  refresh();
+  return ok(close ? "انبعت الرد وتسكّرت التذكرة." : "انبعت الرد.");
+}
+
+export async function closeSupportAction(id: string): Promise<AdminResult> {
+  const admin = await requireAdmin();
+  try {
+    await adminClose(id);
+  } catch {
+    return fail("التذكرة مسكّرة أو مش موجودة.");
+  }
+  await audit(admin.email, "support.close", id);
+  refresh();
+  return ok("تسكّرت.");
 }

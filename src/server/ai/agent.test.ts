@@ -213,7 +213,7 @@ describe("multiple chats + follow-up replies", () => {
     assert.equal((await db.conversation.findUniqueOrThrow({ where: { id } })).title, "خطة الدراسة لامتحان الفيزياء");
   });
 
-  test("'تغير، صار الساعة 4' after NOVA asked → event moved, question resolved, reminders re-planned", async () => {
+  test("'تغير، صار الساعة 4' after Oplex asked → event moved, question resolved, reminders re-planned", async () => {
     const ctx = await newUser("k@ai.com");
     const events = await import("@/server/services/event.service");
     const { processDueFollowUps, awaitingFollowUps } = await import("@/server/followups/dispatcher");

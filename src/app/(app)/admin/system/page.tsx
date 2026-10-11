@@ -26,9 +26,13 @@ const ACTIONS: Record<string, string> = {
   "user.signout_all": "سجّل خروج من كل الأجهزة",
   "user.remove_pro": "ألغى Pro",
   "user.set_credits": "عيّن الرصيد",
-  "user.reset_today": "رجّع رصيد اليوم",
+  "user.reset_today": "رجّع رصيد هالفترة",
   "user.delete": "حذف حساب",
   "settings.save": "حفظ الإعدادات",
+  "support.reply": "رد على تذكرة دعم",
+  "support.close": "سكّر تذكرة دعم",
+  "ip.block": "حظر عنوان",
+  "ip.unblock": "فك حظر عنوان",
 };
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {

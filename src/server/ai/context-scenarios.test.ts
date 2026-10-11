@@ -111,7 +111,7 @@ describe("what the model is sent, per kind of message", () => {
     assert.match(context, /Open tasks \(overdue \+ due on 2026-10-09/);
   });
 
-  test("11. a new personal fact: the related work memory rides along so NOVA can connect it", async () => {
+  test("11. a new personal fact: the related work memory rides along so Oplex can connect it", async () => {
     const { context } = await ask("أنا بشتغل من 9 للـ5");
     assert.match(context, /بيشتغل دوام جزئي/);
   });
@@ -247,12 +247,12 @@ describe("the user's own instructions", () => {
 });
 
 describe("the name the user gave their AI", () => {
-  test("the model is told its name (every tier); default is NOVA", async () => {
-    assert.match((await ask("مرحبا")).system, /You are NOVA/);
+  test("the model is told its name (every tier); default is Oplex", async () => {
+    assert.match((await ask("مرحبا")).system, /You are Oplex/);
     await db.userPreference.update({ where: { userId: ctx.userId }, data: { assistantName: "سراج" } });
     assert.match((await ask("مرحبا")).system, /You are سراج/);
     assert.match((await ask("شو عندي بكرا؟")).system, /You are سراج/);
     await db.userPreference.update({ where: { userId: ctx.userId }, data: { assistantName: null } });
-    assert.match((await ask("مرحبا")).system, /You are NOVA/);
+    assert.match((await ask("مرحبا")).system, /You are Oplex/);
   });
 });

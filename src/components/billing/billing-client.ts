@@ -15,6 +15,8 @@ export type BillingStatus = {
   resetsAt: string;
   maxPhotos: number;
   activity: boolean;
+  proIntro: boolean;
+  proEnded: boolean;
 };
 export type BillingRequest = { id: string; kind: string; credits: number; label: string; amountUsd: number; status: "PENDING" | "APPROVED" | "REJECTED"; createdAt: string };
 export type PayInfo = { url: string | null; instructions: string | null; contact: string | null };

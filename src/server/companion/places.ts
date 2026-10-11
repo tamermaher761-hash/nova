@@ -20,7 +20,7 @@ export type Place = {
 };
 export type NearbyResult = { source: "google" | "osm"; results: Place[]; more_on_maps: string };
 
-const UA = { "User-Agent": "NOVA personal assistant (self-hosted)" };
+const UA = { "User-Agent": "Oplex personal assistant (self-hosted)" };
 const post = async <T>(url: string, init: RequestInit, ms = 9000): Promise<T | null> => {
   try {
     const r = await fetch(url, { ...init, signal: AbortSignal.timeout(ms), cache: "no-store" });

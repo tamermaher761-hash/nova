@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { Ban, CircleCheck, Coins, Crown, LogOut, RotateCcw, Trash2 } from "lucide-react";
 import { deleteUserAction, removeProAction, resetTodayAction, revokeSessionsAction, setCreditsAction, suspendUserAction, unsuspendUserAction, type AdminResult } from "@/server/actions/admin";
 
-const field = "h-10 min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[13.5px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)]";
+const field = "h-10 min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[13.5px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]";
 const btn = "inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-[13px] font-light text-muted transition-colors hover:border-accent/40 hover:text-foreground disabled:opacity-50";
 
 /** Everything you can do to one account, each action answering in a line under the buttons. */
@@ -33,7 +33,7 @@ export function UserControls({ id, email, plan, packCredits, suspended, isAdmin 
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2.5">
         <button type="button" disabled={pending} onClick={() => run(() => resetTodayAction(id))} className={btn}>
-          <RotateCcw className="size-[14px]" aria-hidden /> رجّع رصيد اليوم
+          <RotateCcw className="size-[14px]" aria-hidden /> رجّع رصيد هالفترة
         </button>
         {plan === "PRO" && (
           <button type="button" disabled={pending} onClick={() => run(() => removeProAction(id))} className={btn}>

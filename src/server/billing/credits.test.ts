@@ -52,6 +52,19 @@ describe("the daily allowance", () => {
     assert.equal((await credits.billingStatus(id, TZ, tomorrow)).totalLeft, 20, "a new local day is a new allowance");
   });
 
+  test("credits come back every 4 hours (00-04, 04-08, …), not once a day", async () => {
+    const id = await user();
+    await credits.consumeCredits(id, TZ, 20, NOON); // 12:00 in Amman: the 12–16 window, all of it
+    const empty = await credits.billingStatus(id, TZ, NOON);
+    assert.equal(empty.totalLeft, 0);
+    assert.equal(empty.resetsAt, "2026-10-08T13:00:00.000Z", "16:00 in Amman");
+    assert.equal((await credits.billingStatus(id, TZ, new Date("2026-10-08T12:59:00Z"))).totalLeft, 0, "15:59 — still the same window");
+    assert.equal((await credits.billingStatus(id, TZ, new Date("2026-10-08T13:00:00Z"))).totalLeft, 20, "16:00 — a fresh allowance, the same day");
+    const next = await credits.consumeCredits(id, TZ, 7, new Date("2026-10-08T13:30:00Z"));
+    assert.equal(next.ok && next.status.dailyLeft, 13);
+    assert.equal(next.ok && next.status.resetsAt, "2026-10-08T17:00:00.000Z", "20:00 in Amman");
+  });
+
   test("the day follows the person's timezone, not the server's", async () => {
     const id = await user();
     const lateAmman = new Date("2026-10-08T20:30:00Z"); // 23:30 in Amman, still the 8th

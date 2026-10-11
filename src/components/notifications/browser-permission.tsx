@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n/client";
 const noop = () => () => {};
 const read = () => ("Notification" in window ? Notification.permission : "unsupported");
 
-/** Lets the user allow browser notifications (shown while NOVA is open in a tab). */
+/** Lets the user allow browser notifications (shown while Oplex is open in a tab). */
 export function BrowserNotificationsToggle() {
   const t = useT();
   const initial = useSyncExternalStore(noop, read, () => "default");

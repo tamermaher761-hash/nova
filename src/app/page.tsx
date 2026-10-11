@@ -7,7 +7,7 @@ import { getT } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
-  return { title: { absolute: t("NOVA — مساعدك الشخصي") } };
+  return { title: { absolute: t("Oplex — مساعدك الشخصي") } };
 }
 
 // A chat creates random ids as it renders, so it is rendered per request (not frozen into the build).

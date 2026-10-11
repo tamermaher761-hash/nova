@@ -18,7 +18,7 @@ export default async function UsagePage() {
   const tx = await getT();
   return (
     <main className="mx-auto w-full max-w-3xl px-6 pb-24 pt-12 md:px-12 md:pt-20">
-      <PageHero icon={<Gauge strokeWidth={1.5} />} eyebrow={tx("الاستهلاك")} title={tx("كم توكن بتاكل NOVA")} subtitle={tx("أرقام بس، ما منخزّن نص رسائلك. المخزّن (cached) أرخص وما بيحسب على حد الدقيقة.")} />
+      <PageHero icon={<Gauge strokeWidth={1.5} />} eyebrow={tx("الاستهلاك")} title={tx("كم توكن بتاكل Oplex")} subtitle={tx("أرقام بس، ما منخزّن نص رسائلك. المخزّن (cached) أرخص وما بيحسب على حد الدقيقة.")} />
       <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-surface" />}>
         <Content />
       </Suspense>
@@ -55,7 +55,7 @@ async function Content() {
   const tx = await getT();
   const ctx = await requireUserContext();
   const u = await usageOverview(ctx.userId, ctx.timezone);
-  if (!u.month.requests && !u.turns.length) return <EmptyState icon={<Gauge strokeWidth={1.4} />} title={tx("لسا ما في استهلاك مسجّل.")} hint={tx("ابعت رسالة لـ NOVA وبترجع الأرقام هون.")} />;
+  if (!u.month.requests && !u.turns.length) return <EmptyState icon={<Gauge strokeWidth={1.4} />} title={tx("لسا ما في استهلاك مسجّل.")} hint={tx("ابعت رسالة لـ Oplex وبترجع الأرقام هون.")} />;
   const max = Math.max(1, ...u.days.map((d) => d.total));
   return (
     <div className="flex flex-col gap-14">

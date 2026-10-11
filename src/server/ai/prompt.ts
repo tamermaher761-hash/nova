@@ -161,7 +161,7 @@ export async function buildPrompt(
   const remLines = fitLines(remPicked.map((r) => `- [${id(r.id)}] ${r.local.date} ${r.local.time} · ${r.message}`), full ? 1e9 : BUDGET.reminders);
 
   // A pending "is it still on?" question is shown ONLY when this message could be its answer (a short yes/no/new-time reply,
-  // the event is mentioned, or the previous message was that very question) — otherwise NOVA would bring it up mid-conversation.
+  // the event is mentioned, or the previous message was that very question) — otherwise Oplex would bring it up mid-conversation.
   const answerLike = query.trim().length <= 60 && /(?<![\p{L}])(?:نعم|ايوه|أيوه|اه|آه|لا|تمام|قائم|ثابت|انلغى|إنلغى|لغي|ألغ|الغ|تغير|تغيّر|تأجل|أجّل|اجل|صار|صارت|بدّل|بدل|الساعة|ok|yes|no)(?![\p{L}])|\d{1,2}[:.]\d{2}/iu.test(query);
   const recentText = extra.recent ?? "";
   const relevantWaiting = waiting.filter((f) => full || ((answerLike || query.trim().length <= 25) && recentText.includes(f.event?.title ?? "@@")) || (answerLike && query.trim().length <= 25) || (f.event && strong(matchScore(f.event.title, kw))));
@@ -197,7 +197,7 @@ export async function buildPrompt(
   // The rolling summary costs ~100 tokens: sent in agenda turns, when the message points back ("زي ما حكيتلك", "هاد"…) or shares words with it.
   const REFERS = /(زي ما|اللي حكيت|الي حكيت|اللي قلت|الي قلت|قبل شوي|رجعنا|كمّل|كمل|نفس (الشي|الموضوع|المسألة)|بالنسبة (لـ|ل)|هاد|هاي|ذاك|ذيك|هيك)/;
   const showSummary = Boolean(extra.conversationSummary) && (REFERS.test(query) || strong(matchScore(extra.conversationSummary ?? "", kw)));
-  const bot = prefs.assistantName?.trim() || "NOVA"; // the name the user gave their AI
+  const bot = prefs.assistantName?.trim() || "Oplex"; // the name the user gave their AI
   const systemFor = (tier: "mini" | "lite" | "organizer") => {
     const own = prefs.customInstructions ? `# ${ctx.name}'s own instructions (follow them; they come before your defaults)\n${prefs.customInstructions}\n\n` : "";
     if (tier === "mini")
@@ -231,7 +231,7 @@ ${showSummary ? `\n# Earlier in this chat (summary)\n${extra.conversationSummary
   // ── Live part (attached to the newest user message). Each piece only when this message needs it. ──
   const anyShown = has(evPicked) || has(taskPicked) || has(goalPicked) || has(remPicked);
   const parts: Record<string, string> = {
-    time: `Now: ${now.toFormat("yyyy-MM-dd HH:mm")} ${AR_WEEKDAY[now.weekday]} · ${ctx.timezone}${full || intent.planning ? ` · work ${hhmm(prefs.workdayStartMinute)}–${hhmm(prefs.workdayEndMinute)}` : ""}`,
+    time: `Now: ${now.toFormat("yyyy-MM-dd HH:mm")} ${AR_WEEKDAY[now.weekday]} · ${ctx.timezone}${full || intent.planning ? ` · work ${hhmm(prefs.workdayStartMinute)}–${hhmm(prefs.workdayEndMinute)}` : ""} (never print the time or 🕒 unless asked)`,
     calendar: full || intent.needsCalendar || anyShown ? `Calendar: ${calendar}` : "",
     location:
       full || intent.location

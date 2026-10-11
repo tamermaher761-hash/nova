@@ -23,7 +23,7 @@ const CONFIRMATION_OPTIONS = [
   { value: "MINIMAL", label: "بس قبل الحذف", hint: "كل شي ينفّذ مباشرة إلا الحذف." },
 ] as const;
 
-/** Time, quiet hours, the daily briefing, how many nudges per day, and when NOVA must ask first — one form, one save. */
+/** Time, quiet hours, the daily briefing, how many nudges per day, and when Oplex must ask first — one form, one save. */
 export function SettingsForm({ initial }: { initial: SettingsInitial }) {
   const t = useT();
   const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettings, { status: "idle" });
@@ -99,7 +99,7 @@ export function SettingsForm({ initial }: { initial: SettingsInitial }) {
           <FieldError msg={err.maxProactivePerDay} />
         </Block>
 
-        <Block title={t("التأكيد قبل التنفيذ")} hint={t("إمتى NOVA لازم يستأذنك قبل ما يغيّر بياناتك.")}>
+        <Block title={t("التأكيد قبل التنفيذ")} hint={t("إمتى Oplex لازم يستأذنك قبل ما يغيّر بياناتك.")}>
           <div role="radiogroup" aria-label={t("التأكيد قبل التنفيذ")} className="flex flex-col gap-2">
             {CONFIRMATION_OPTIONS.map((o) => {
               const on = mode === o.value;
@@ -110,7 +110,7 @@ export function SettingsForm({ initial }: { initial: SettingsInitial }) {
                   role="radio"
                   aria-checked={on}
                   onClick={() => setMode(o.value)}
-                  className={`group flex items-center gap-4 rounded-xl border px-4 py-3 text-start transition-[border-color,background-color,box-shadow] duration-300 ${on ? "border-accent/40 bg-accent/[0.05] shadow-[0_0_0_4px_rgb(165_151_255/0.05)]" : "border-line hover:border-line-strong"}`}
+                  className={`group flex items-center gap-4 rounded-xl border px-4 py-3 text-start transition-[border-color,background-color,box-shadow] duration-300 ${on ? "border-accent/40 bg-accent/[0.05] shadow-[0_0_0_4px_rgb(91_124_255/0.05)]" : "border-line hover:border-line-strong"}`}
                 >
                   <span className={`grid size-5 shrink-0 place-items-center rounded-full border transition-colors duration-300 ${on ? "border-accent bg-accent text-accent-ink" : "border-line-strong"}`}>
                     <Check className={`size-3 transition-[transform,opacity] duration-300 ${on ? "scale-100 opacity-100" : "scale-50 opacity-0"}`} strokeWidth={3} aria-hidden />

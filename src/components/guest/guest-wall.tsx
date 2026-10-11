@@ -19,7 +19,7 @@ export function GuestWall() {
         <defs>
           <linearGradient id="nova-wall-grad" x1="1" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#d4ccff" />
-            <stop offset="50%" stopColor="#a597ff" />
+            <stop offset="50%" stopColor="#5b7cff" />
             <stop offset="100%" stopColor="#6f5ff0" />
           </linearGradient>
         </defs>

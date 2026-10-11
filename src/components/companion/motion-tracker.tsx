@@ -95,7 +95,7 @@ type Seen = { counter?: number; at: number };
 const SEEN_KEY = "nova:native-seen";
 
 /**
- * Movement tracking while NOVA is open (browser: GPS + accelerometer) or, in the phone app, all the time (background location
+ * Movement tracking while Oplex is open (browser: GPS + accelerometer) or, in the phone app, all the time (background location
  * service + the phone's own step counter). Everything becomes still / walking / running / vehicle segments with steps and distance.
  */
 export function MotionTracker() {
@@ -215,7 +215,7 @@ export function MotionTracker() {
       const bg = plugin<BgPlugin>("BackgroundGeolocation");
       let id: string | null = null;
       void bg
-        ?.addWatcher({ backgroundTitle: "NOVA", backgroundMessage: tx("عم يعدّ خطواتك ويتتبّع حركتك"), requestPermissions: true, distanceFilter: 3 }, (l) => {
+        ?.addWatcher({ backgroundTitle: "Oplex", backgroundMessage: tx("عم يعدّ خطواتك ويتتبّع حركتك"), requestPermissions: true, distanceFilter: 3 }, (l) => {
           if (l) onFix(l.latitude, l.longitude, l.accuracy, l.speed, l.time || Date.now());
         })
         .then((wid) => {

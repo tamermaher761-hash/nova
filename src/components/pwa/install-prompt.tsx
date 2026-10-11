@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/client";
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 const KEY = "nova:install-dismissed";
 
-/** "Install NOVA" card: native prompt on Android/desktop Chrome, instructions on iPhone. Hidden once installed or dismissed. */
+/** "Install Oplex" card: native prompt on Android/desktop Chrome, instructions on iPhone. Hidden once installed or dismissed. */
 export function InstallPrompt() {
   const tx = useT();
   const [evt, setEvt] = useState<BIPEvent | null>(null);
@@ -50,7 +50,7 @@ export function InstallPrompt() {
   return (
     <div className="nova-rise flex items-center gap-6 border-y border-line py-5">
       <div className="min-w-0 flex-1">
-        <p className="text-[15px]">{tx("ثبّت NOVA على جهازك")}</p>
+        <p className="text-[15px]">{tx("ثبّت Oplex على جهازك")}</p>
         <p className="mt-1 text-xs text-faint">
           {ios ? (
             <>

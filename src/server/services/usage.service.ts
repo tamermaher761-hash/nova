@@ -2,7 +2,7 @@ import "server-only";
 import { DateTime } from "luxon";
 import { db } from "@/server/db/client";
 
-/** What NOVA's LLM calls cost in tokens — per message, per day, per month. Counts only (see ai/usage.ts). */
+/** What Oplex's LLM calls cost in tokens — per message, per day, per month. Counts only (see ai/usage.ts). */
 export type Totals = { messages: number; requests: number; input: number; cached: number; uncached: number; output: number; total: number; cachePct: number; avgPerMessage: number };
 export type TurnRow = { turnId: string; at: string; requests: number; toolCalls: number; background: number; input: number; cached: number; uncached: number; output: number; total: number };
 export type UsageOverview = { today: Totals; week: Totals; month: Totals; days: { date: string; total: number; messages: number }[]; turns: TurnRow[] };

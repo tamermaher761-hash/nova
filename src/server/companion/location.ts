@@ -5,7 +5,7 @@ import { db } from "@/server/db/client";
  * Location is opt-in. We keep ONLY the latest position (no history), and
  * turning it off wipes it. Reverse geocoding + weather use free, keyless APIs.
  */
-const UA = { "User-Agent": "NOVA personal assistant (self-hosted)" };
+const UA = { "User-Agent": "Oplex personal assistant (self-hosted)" };
 const fetchJson = async <T>(url: string, ms = 4000): Promise<T | null> => {
   try {
     const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms), cache: "no-store" });

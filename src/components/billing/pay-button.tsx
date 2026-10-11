@@ -8,7 +8,7 @@ import { refreshBilling, useBilling } from "./billing-client";
 import { useT } from "@/lib/i18n/client";
 
 const input =
-  "h-12 w-full rounded-xl border border-line bg-background/40 px-4 text-[15px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)]";
+  "h-12 w-full rounded-xl border border-line bg-background/40 px-4 text-[15px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]";
 
 /**
  * «I paid»: the customer pays on the owner's payment site, then comes back here with the invoice number and a photo of the invoice.

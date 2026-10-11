@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/server/security/headers";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -12,6 +13,7 @@ const nextConfig: NextConfig = {
   // The service worker must never be cached, or updates never reach installed apps.
   async headers() {
     return [
+      { source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") },
       {
         source: "/sw.js",
         headers: [

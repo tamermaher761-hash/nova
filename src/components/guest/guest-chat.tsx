@@ -112,7 +112,7 @@ export function GuestChat() {
     }
   };
 
-  const errorText = error && !/GUEST_LIMIT/.test(error.message) ? (/MAINTENANCE/.test(error.message) ? tx("NOVA بالصيانة هلق، برجع بعد شوي.") : /GUEST_BUSY|429/.test(error.message) ? tx("في ضغط هلق. جرّب بعد شوي.") : error.message.startsWith("{") ? tx("صار خطأ. جرّب كمان مرة.") : error.message) : null;
+  const errorText = error && !/GUEST_LIMIT/.test(error.message) ? (/MAINTENANCE/.test(error.message) ? tx("Oplex بالصيانة هلق، برجع بعد شوي.") : /GUEST_BUSY|429/.test(error.message) ? tx("في ضغط هلق. جرّب بعد شوي.") : error.message.startsWith("{") ? tx("صار خطأ. جرّب كمان مرة.") : error.message) : null;
 
   return (
     <div className="nova-ambient relative flex min-h-0 flex-1 flex-col">
@@ -123,7 +123,7 @@ export function GuestChat() {
               <span className="nova-hero" aria-hidden>
                 <span className="nova-mark size-9" />
               </span>
-              <p className="mt-14 text-[13px] font-medium tracking-[0.38em] text-accent/80">NOVA</p>
+              <p className="mt-14 text-[13px] font-medium tracking-[0.38em] text-accent/80">Oplex</p>
               <h1 className="mt-5 text-4xl font-light leading-tight tracking-tight md:text-[3.4rem]">{tx("أهلين، شو بدك نعمل؟")}</h1>
               <p className="mt-4 max-w-md text-[16px] font-light leading-relaxed text-muted">{tx("اسألني أي شي: حل، شرح، كتابة، ترجمة، كود، أو بس احكيلي. جرّب مجانًا بدون حساب.")}</p>
               <ul className="mt-10 grid w-full max-w-xl gap-2.5 text-start sm:grid-cols-2">
@@ -171,7 +171,7 @@ export function GuestChat() {
                 {label && (
                   <p className="flex items-baseline gap-2.5">
                     {!user && <span className="nova-mark size-[9px] self-center" aria-hidden />}
-                    <span className={`text-[11.5px] font-medium ${user ? "text-faint" : "tracking-[0.3em] text-accent/80"}`}>{user ? tx("أنت") : "NOVA"}</span>
+                    <span className={`text-[11.5px] font-medium ${user ? "text-faint" : "tracking-[0.3em] text-accent/80"}`}>{user ? tx("أنت") : "Oplex"}</span>
                   </p>
                 )}
                 {user ? <p className="whitespace-pre-wrap text-[16px] font-light leading-[1.9]">{text}</p> : text ? <TypedMarkdown text={text} live={m.id === lastId && status === "streaming"} /> : null}
@@ -179,7 +179,7 @@ export function GuestChat() {
             );
           })}
 
-          {busy && !lastIsAssistantWithText && <Thinking name="NOVA" />}
+          {busy && !lastIsAssistantWithText && <Thinking name="Oplex" />}
 
           {errorText && (
             <p role="alert" className="nova-rise mt-6 border-s border-danger ps-4 text-sm text-danger">
@@ -202,7 +202,7 @@ export function GuestChat() {
             rows={1}
             maxLength={1500}
             disabled={blocked}
-            placeholder={blocked ? tx("سجّل حساب لتكمّل…") : tx("اكتب لـ NOVA…")}
+            placeholder={blocked ? tx("سجّل حساب لتكمّل…") : tx("اكتب لـ Oplex…")}
             aria-label={tx("رسالتك")}
             className="block max-h-48 min-h-[3.1rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15.5px] font-light leading-7 outline-none placeholder:text-faint disabled:cursor-not-allowed [field-sizing:content]"
           />
@@ -219,7 +219,7 @@ export function GuestChat() {
                 type="submit"
                 disabled={!input.trim() || blocked}
                 aria-label={tx("إرسال")}
-                className="grid size-9 place-items-center rounded-full bg-foreground text-background transition-all duration-300 hover:shadow-[0_0_22px_0_rgb(165_151_255/0.45)] disabled:bg-foreground/10 disabled:text-faint disabled:shadow-none"
+                className="grid size-9 place-items-center rounded-full bg-foreground text-background transition-all duration-300 hover:shadow-[0_0_22px_0_rgb(91_124_255/0.45)] disabled:bg-foreground/10 disabled:text-faint disabled:shadow-none"
               >
                 <ArrowUp className="size-[17px]" strokeWidth={2.1} aria-hidden />
               </button>
@@ -227,7 +227,7 @@ export function GuestChat() {
           </div>
         </div>
         <p className="mx-auto mt-2 max-w-2xl text-center text-[11px] font-light text-faint">
-          {tx("NOVA ممكن يغلط. وهاي محادثة بدون حساب — ما بتنحفظ عندنا.")}
+          {tx("Oplex ممكن يغلط. وهاي محادثة بدون حساب — ما بتنحفظ عندنا.")}
         </p>
       </form>
     </div>

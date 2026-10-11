@@ -28,7 +28,7 @@ export function SwitchControl({ on, onChange, label, disabled }: { on: boolean; 
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`nova-switch relative h-7 w-12 shrink-0 rounded-full ring-1 ring-inset disabled:opacity-50 ${on ? "bg-accent ring-accent shadow-[0_0_16px_rgb(165_151_255/0.35)]" : "bg-raised ring-line-strong"}`}
+      className={`nova-switch relative h-7 w-12 shrink-0 rounded-full ring-1 ring-inset disabled:opacity-50 ${on ? "bg-accent ring-accent shadow-[0_0_16px_rgb(91_124_255/0.35)]" : "bg-raised ring-line-strong"}`}
     >
       <span className={`nova-switch-thumb absolute top-1 size-5 rounded-full ${on ? "start-[1.5rem] bg-accent-ink" : "start-1 bg-muted"}`} />
     </button>
@@ -49,7 +49,7 @@ export function SwitchRow({ on, onChange, label, hint, disabled }: { on: boolean
 }
 
 export const inputClass =
-  "h-12 rounded-xl border border-line bg-background/40 px-4 text-[15px] font-light outline-none transition-[border-color,box-shadow] duration-300 placeholder:text-faint focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.07)]";
+  "h-12 rounded-xl border border-line bg-background/40 px-4 text-[15px] font-light outline-none transition-[border-color,box-shadow] duration-300 placeholder:text-faint focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.07)]";
 export const primaryButton =
-  "rounded-full bg-accent px-6 py-2.5 text-sm text-accent-ink transition-[opacity,transform,box-shadow] duration-300 hover:opacity-90 hover:shadow-[0_0_24px_rgb(165_151_255/0.3)] disabled:opacity-60";
+  "rounded-full bg-accent px-6 py-2.5 text-sm text-accent-ink transition-[opacity,transform,box-shadow] duration-300 hover:opacity-90 hover:shadow-[0_0_24px_rgb(91_124_255/0.3)] disabled:opacity-60";
 export const ghostButton = "rounded-full border border-line-strong px-5 py-2 text-sm transition-colors duration-300 hover:border-accent hover:text-accent disabled:opacity-50";

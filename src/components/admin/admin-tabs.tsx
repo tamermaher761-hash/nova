@@ -8,12 +8,14 @@ const ITEMS = [
   { href: "/admin/users", label: "المستخدمين" },
   { href: "/admin/requests", label: "الطلبات" },
   { href: "/admin/settings", label: "الإعدادات" },
+  { href: "/admin/support", label: "الدعم" },
+  { href: "/admin/security", label: "الحماية" },
   { href: "/admin/system", label: "النظام" },
 ];
 
-/** The five rooms of the control panel; a violet pill slides to the one you're in. */
+/** The seven rooms of the control panel; a violet pill slides to the one you're in. */
 export function AdminTabs() {
   const pathname = usePathname();
   const current = ITEMS.reduce((best, it, i) => (it.href !== "/admin" && (pathname === it.href || pathname.startsWith(`${it.href}/`)) ? i : best), 0);
-  return <SegTabs items={ITEMS} current={current} label="أقسام الإدارة" className="mb-8 max-w-3xl" />;
+  return <SegTabs items={ITEMS} current={current} label="أقسام الإدارة" className="mb-8 max-w-4xl" />;
 }

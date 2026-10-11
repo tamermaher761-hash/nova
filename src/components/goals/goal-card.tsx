@@ -118,7 +118,7 @@ export function GoalCard({ goal, index }: { goal: GoalDTO; index: number }) {
         href={`/chat?q=${encodeURIComponent(tx("شو الخطوة الجاية لهدف «{title}»؟", { title: g.title }))}`}
         className="group mt-6 inline-flex w-fit items-center gap-2 text-xs text-faint transition-colors hover:text-accent"
       >
-        {tx("اسأل NOVA عن الخطوة الجاية")} <Arrow className="" />
+        {tx("اسأل Oplex عن الخطوة الجاية")} <Arrow className="" />
       </Link>
     </article>
   );
@@ -154,7 +154,7 @@ export function EmptyGoals() {
   const examples = [tx("بدي أتعلم سباحة بشهرين"), tx("بدي أخلص مشروع التخرج قبل آخر الفصل"), tx("بدي أقرأ 6 كتب هالسنة")];
   return (
     <div className="flex flex-col gap-6">
-      <EmptyState icon={<Target strokeWidth={1.4} />} title={tx("لسا ما في أهداف.")} hint={tx("احكي لـ NOVA شو بدك توصل له، وهو بيقسمه لمراحل وبيحطلك أول الخطوات بجدولك.")} />
+      <EmptyState icon={<Target strokeWidth={1.4} />} title={tx("لسا ما في أهداف.")} hint={tx("احكي لـ Oplex شو بدك توصل له، وهو بيقسمه لمراحل وبيحطلك أول الخطوات بجدولك.")} />
       <ul className="nova-panel divide-y divide-line overflow-hidden">
         {examples.map((e) => (
           <li key={e}>

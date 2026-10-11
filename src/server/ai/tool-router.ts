@@ -35,6 +35,7 @@ const RE = {
   activity: /(كم خطوة|خطواتي|عدد خطوات|كم مشيت|مشيت كم|مشيت اليوم|ركضت|كم ركضت|كم كيلو مشيت|كم قعدت (بالسيارة|بالسياره|بسيارتي)|سياقة|سايق|ماشي ولا|شو عم أعمل|steps|walked)/i,
   route: /(كم باقي|قديش (بوصل|باقي|يبعد)|كم (يبعد|بعد)|كم بعيد|كم (بياخد|بتاخد|ياخد) (لل|عل|ع)|المسافة (لل|بين|من|إلى)|كم (دقيقة|وقت) (عل|لل|ل)|how far|distance to|eta)/i,
   calc: /(احسب|احسبلي|كم يساوي|كم حاصل|حاصل|ناتج|نسبة|بالمية|%|فايدة|فائدة|قسط|ضريبة|خصم|حوّل|حول (من|الى|إلى)|convert|calculate|\d\s*[+*×÷^]\s*\d)/i,
+  link: /(https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|\b[a-z0-9-]{2,}\.(com|net|org|io|co|app|me|ly|xyz|info|dev|ai|gg|tv|ru|cn|tk|top|click|link|site|online|store|shop)(\/|\s|$))/i,
   live: /(سعر|أسعار|اسعار|أخبار|اخبار|خبر|نتيجة|نتايج|مباراة|ترتيب|دولار|يورو|ذهب|اليوم في|حاليا|حالياً|آخر|latest|news|price|score)/i,
 };
 
@@ -120,6 +121,7 @@ export function planTurn(
     add("remember");
     if (/(انسى|إنسى|احذف من|امسح من|شيل من)/.test(t)) add("forget_memory");
   }
+  if (RE.link.test(t)) add("check_link"); // a link in the message: open it and check it
   if (RE.live.test(t) || o.study.live) add("browser_search"); // also when the person pressed «ابحث بالنت»
 
   const tools = o.available.filter((n) => picked.has(n));

@@ -45,7 +45,7 @@ const buildComponents = (t: T): Components => ({
     const txt = firstText(children);
     const hit = CALLOUTS.find(([e]) => txt.startsWith(e));
     if (!hit) return <p>{children}</p>;
-    // The marker emoji only classifies the line; it isn't shown (NOVA stays colourless — a violet hairline and a small label carry it).
+    // The marker emoji only classifies the line; it isn't shown (Oplex stays colourless — a violet hairline and a small label carry it).
     const rest = Array.isArray(children) ? [txt.replace(LEADING_EMOJI, ""), ...children.slice(1)] : txt.replace(LEADING_EMOJI, "");
     return (
       <div className={`nova-callout nova-callout-${hit[1]}`} data-label={t(hit[2])}>
@@ -70,8 +70,8 @@ const buildComponents = (t: T): Components => ({
     ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   table: ({ children }) => (
-    <div className="nova-scroll my-4 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">{children}</table>
+    <div className="nova-table nova-scroll my-5 overflow-x-auto">
+      <table>{children}</table>
     </div>
   ),
 });

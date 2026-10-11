@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CalendarDays, Brain, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/site/site-header";
+import { OplexCredit } from "@/components/brand/oplex";
 import { getT } from "@/lib/i18n/server";
 
 const POINTS = [
@@ -27,8 +28,11 @@ export async function AuthShell({ mode, title, subtitle, children }: { mode: "si
           <p className="mt-6 text-center text-[13px] font-light text-faint">
             {tx("بدك تجرّب أول؟")}{" "}
             <Link href="/" className="text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
-              {tx("احكي مع NOVA كضيف")}
+              {tx("احكي مع Oplex كضيف")}
             </Link>
+          </p>
+          <p className="mt-7 text-center">
+            <OplexCredit />
           </p>
         </div>
 
@@ -39,7 +43,7 @@ export async function AuthShell({ mode, title, subtitle, children }: { mode: "si
                 <span className="nova-hero scale-[0.8]">
                   <span className="nova-mark size-9" />
                 </span>
-                <p className="text-[13px] font-medium tracking-[0.38em] text-accent/80">NOVA</p>
+                <p className="text-[13px] font-medium tracking-[0.38em] text-accent/80">Oplex</p>
               </div>
 
               <div className="nova-panel p-5">
@@ -48,7 +52,7 @@ export async function AuthShell({ mode, title, subtitle, children }: { mode: "si
                 <div className="nova-thread mt-5">
                   <p className="flex items-center gap-2.5 text-[11.5px] font-medium tracking-[0.3em] text-accent/80">
                     <span className="nova-mark size-[9px]" />
-                    NOVA
+                    Oplex
                   </p>
                   <p className="mt-1.5 text-[15px] font-light leading-7 text-muted">{tx("تمام ✓ ضفتلك موعد الدكتور الأحد 2:00 م، وبذكّرك الساعة 1.")}</p>
                   <div className="mt-3 flex items-center gap-3 rounded-xl border border-accent/25 bg-accent/[0.04] px-4 py-3">

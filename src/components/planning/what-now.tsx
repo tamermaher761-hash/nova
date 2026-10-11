@@ -42,7 +42,7 @@ export function WhatNow({ timezone }: { timezone: string }) {
           </p>
 
           {!top ? (
-            <p className="text-sm text-muted">{t("ما في مهام مفتوحة. استريح، أو احكي لـ NOVA شو بدك تنجز.")}</p>
+            <p className="text-sm text-muted">{t("ما في مهام مفتوحة. استريح، أو احكي لـ Oplex شو بدك تنجز.")}</p>
           ) : (
             <>
               <div className="border-t border-line pt-4">

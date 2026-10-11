@@ -138,7 +138,7 @@ function Field({
           type={reveal && shown ? "text" : type}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`h-12 w-full rounded-xl border border-line bg-background/40 text-[15px] font-light outline-none transition-[border-color,box-shadow] duration-300 focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)] aria-[invalid=true]:border-danger ${Icon ? "pr-11" : "pr-4"} ${reveal ? "pl-11" : "pl-4"}`}
+          className={`h-12 w-full rounded-xl border border-line bg-background/40 text-[15px] font-light outline-none transition-[border-color,box-shadow] duration-300 focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)] aria-[invalid=true]:border-danger ${Icon ? "pr-11" : "pr-4"} ${reveal ? "pl-11" : "pl-4"}`}
           {...props}
         />
         {reveal && (

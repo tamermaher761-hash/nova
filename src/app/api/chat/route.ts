@@ -6,6 +6,7 @@ import { runChatTurn } from "@/server/ai/agent";
 import { AiNotConfiguredError, getChatModel, getProviderOptions, getWebSearchTools } from "@/server/ai/model";
 import { CHAT_MODES, detectStudy, withMode } from "@/server/ai/context-select";
 import { rateLimit } from "@/server/rate-limit";
+import { guard } from "@/server/security/shield";
 import { NotFoundError } from "@/server/errors";
 import { billingStatus, consumeCredits, refundCredits, type Charge } from "@/server/billing/credits";
 import { getSettings } from "@/server/admin/settings";
@@ -18,7 +19,10 @@ const BodySchema = z.object({
   imageIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(20).optional(), // photos uploaded via /api/uploads
   regenerate: z.boolean().optional(), // answer the last message again
   mode: z.enum(CHAT_MODES as unknown as [string, ...string[]]).optional(), // picked with a button: deep | live | lesson | exam
-  editLast: z.boolean().optional(), // replace the last message (and NOVA's reply to it) with `text`
+  editLast: z.boolean().optional(), // replace the last message (and Oplex's reply to it) with `text`
+  model: z.enum(["oplex", "pro"]).optional(), // which Oplex answers: the quick one, or Oplex Pro (deeper thinking, for Pro subscribers)
+  frames: z.array(z.object({ id: z.string().regex(/^[a-f0-9]{24}$/), at: z.number().min(0).max(86_400), of: z.number().min(0.1).max(86_400) })).max(8).optional(), // some of the photos are frames of ONE video (the time of each, and the video's length)
+  transcript: z.string().max(6000).optional(), // what was said in that video (speech-to-text, made in the browser's request to /api/transcribe)
 });
 
 /** Photos can take a while to read (a few at a time) — allow the long ones. */
@@ -33,6 +37,8 @@ export async function POST(req: NextRequest) {
   if (account?.suspendedAt) return NextResponse.json({ error: "SUSPENDED" }, { status: 403 });
   if (set.maintenance && !isAdminEmail(account?.email)) return NextResponse.json({ error: "MAINTENANCE", message: set.maintenanceMessage }, { status: 503 });
 
+  const shield = await guard(req, { name: "chat-ip", limit: 60, windowMs: 60_000, userId: ctx.userId });
+  if (shield) return shield;
   const limit = rateLimit(`chat:${ctx.userId}`, 20, 60_000);
   if (!limit.ok)
     return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429, headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) } });
@@ -49,7 +55,10 @@ export async function POST(req: NextRequest) {
   const plan = await billingStatus(ctx.userId, ctx.timezone);
   if (imageIds.length > plan.maxPhotos)
     return NextResponse.json({ error: "PLAN_LIMIT", reason: "photos", max: plan.maxPhotos, plan: plan.plan }, { status: 402 });
-  const cost = body.data.regenerate ? 1 : messageCost({ ...study, photos: imageIds.length });
+  const frames = (body.data.frames ?? []).filter((f, i, all) => imageIds.includes(f.id) && all.findIndex((x) => x.id === f.id) === i);
+  const proModel = body.data.model === "pro";
+  if (proModel && plan.plan !== "PRO" && !isAdminEmail(account?.email)) return NextResponse.json({ error: "PLAN_LIMIT", reason: "model", plan: plan.plan }, { status: 402 });
+  const cost = body.data.regenerate ? 1 : messageCost({ ...study, photos: imageIds.length - frames.length, frames: frames.length, proModel });
   const spent = await consumeCredits(ctx.userId, ctx.timezone, cost);
   if (!spent.ok) return NextResponse.json({ error: "QUOTA", cost, status: spent.status }, { status: 402 });
   const charge: Charge = spent.charge;
@@ -62,7 +71,7 @@ export async function POST(req: NextRequest) {
 
   let model;
   try {
-    model = getChatModel({ patient: imageIds.length > 0 || body.data.regenerate || study.math || study.lesson });
+    model = getChatModel({ patient: imageIds.length > 0 || body.data.regenerate || study.math || study.lesson || proModel });
   } catch (e) {
     giveBack();
     if (e instanceof AiNotConfiguredError) return NextResponse.json({ error: "AI_NOT_CONFIGURED" }, { status: 503 });
@@ -71,7 +80,7 @@ export async function POST(req: NextRequest) {
 
   const prefs = await getPreferences(ctx.userId);
   try {
-    return await runChatTurn({ ctx, text, conversationId: body.data.conversationId, imageIds, regenerate: body.data.regenerate, editLast: body.data.editLast, model, confirmationMode: prefs.confirmationMode, providerOptions: getProviderOptions(), extraTools: getWebSearchTools(), mode, onFailed: giveBack });
+    return await runChatTurn({ ctx, text, conversationId: body.data.conversationId, imageIds, regenerate: body.data.regenerate, editLast: body.data.editLast, proModel, frames, transcript: frames.length ? body.data.transcript?.trim() : undefined, model, confirmationMode: prefs.confirmationMode, providerOptions: getProviderOptions(), extraTools: getWebSearchTools(), mode, onFailed: giveBack });
   } catch (e) {
     giveBack();
     if (e instanceof NotFoundError) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });

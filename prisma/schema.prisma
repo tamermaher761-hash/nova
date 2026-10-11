@@ -1,5 +1,5 @@
 // =============================================================================
-// NOVA — Proactive Personal AI Assistant
+// Oplex — Proactive Personal AI Assistant
 // Database schema (PostgreSQL — Supabase in production —, Prisma 7)
 //
 // Conventions:
@@ -203,6 +203,7 @@ model User {
   pendingActions    PendingAction[]
   activities        Activity[]
   focusSessions     FocusSession[]
+  supportTickets    SupportTicket[]
 
   @@map("user")
 }
@@ -296,9 +297,9 @@ model UserPreference {
 
   confirmationMode   ConfirmationMode @default(SMART)
   memoryEnabled      Boolean          @default(true)
-  customInstructions String? // "how to talk to me / what to know about me" — the user's own words, added to NOVA's instructions
-  assistantName      String? // what the user calls their AI (null = NOVA)
-  // NOVA 2 — companion
+  customInstructions String? // "how to talk to me / what to know about me" — the user's own words, added to Oplex's instructions
+  assistantName      String? // what the user calls their AI (null = Oplex)
+  // Oplex 2 — companion
   autoMemory         Boolean          @default(true) // save durable facts automatically (still listed & deletable on the Memory page)
   locationEnabled    Boolean          @default(false) // user opted in to sharing GPS
   activityEnabled    Boolean          @default(false) // movement tracking (steps, walking / driving) while the app is open
@@ -548,7 +549,7 @@ model Memory {
   user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   content  String // "Prefers studying at night"
   category MemoryCategory @default(OTHER)
-  reason   String? // why NOVA proposed saving it (shown on the Memory page)
+  reason   String? // why Oplex proposed saving it (shown on the Memory page)
   status   MemoryStatus   @default(PROPOSED)
 
   sourceMessageId String?
@@ -779,6 +780,11 @@ model Billing {
   userId      String    @unique
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   proUntil    DateTime?
+  /// When the current Pro period began (not when it was extended), and when the «welcome to Pro» intro was last shown.
+  proSince    DateTime?
+  proIntroAt  DateTime?
+  /// When the «your Pro has ended» goodbye was last shown.
+  proOutroAt  DateTime?
   packCredits Int       @default(0)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -881,4 +887,68 @@ model AuditLog {
 
   @@index([createdAt])
   @@map("audit_log")
+}
+
+/// The shield's counters: one row per «who + what» with the start of its window (survives restarts and is shared by every server instance).
+model Throttle {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+
+  @@map("throttle")
+}
+
+/// Things the shield saw and stopped (too many attempts, a blocked address, a dangerous link…), for the admin's security page.
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  kind      String
+  ip        String?
+  userId    String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([ip, createdAt])
+  @@map("security_event")
+}
+
+/// An address that may not use the app: by hand from the admin page, or automatically after it kept hitting the limits. `until` empty = for good.
+model BlockedIp {
+  ip        String    @id
+  reason    String?
+  auto      Boolean   @default(false)
+  until     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@map("blocked_ip")
+}
+
+/// A conversation between a person and the owner: «I paid but Pro didn't start», «a bug», «a question».
+model SupportTicket {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   String
+  category  String   @default("other") // billing | bug | idea | account | other
+  status    String   @default("OPEN") // OPEN (waiting for us) | ANSWERED (waiting for them) | CLOSED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  messages SupportMessage[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@map("support_ticket")
+}
+
+model SupportMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromStaff Boolean       @default(false)
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_message")
 }

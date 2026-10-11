@@ -44,7 +44,7 @@ export function fold(line: string): string[] {
 
 export function buildIcs(events: IcsEvent[], opts: { name?: string; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
-  const lines: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//NOVA//Personal assistant//AR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(opts.name ?? "NOVA")}`];
+  const lines: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Oplex//Personal assistant//AR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(opts.name ?? "Oplex")}`];
   for (const e of events) {
     const tz = e.timezone ?? "UTC";
     lines.push("BEGIN:VEVENT", `UID:${e.id}@nova`, `DTSTAMP:${stamp(now)}`);

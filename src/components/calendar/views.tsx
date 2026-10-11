@@ -52,7 +52,7 @@ export async function TimeGrid({ dates, data, todayIso, nowMin }: { dates: DateT
             return (
               <Link key={iso} href={`/calendar?view=day&d=${iso}`} className="flex flex-col items-center py-2 text-xs hover:bg-raised">
                 <span className="text-muted">{d.setLocale(loc).toFormat("ccc")}</span>
-                <span className={`mt-0.5 grid size-7 place-items-center rounded-full text-sm ${iso === todayIso ? "bg-accent font-medium text-accent-ink shadow-[0_0_14px_rgb(165_151_255/0.5)]" : ""}`}>{d.day}</span>
+                <span className={`mt-0.5 grid size-7 place-items-center rounded-full text-sm ${iso === todayIso ? "bg-accent font-medium text-accent-ink shadow-[0_0_14px_rgb(91_124_255/0.5)]" : ""}`}>{d.day}</span>
               </Link>
             );
           })}
@@ -165,7 +165,7 @@ export async function MonthGrid({ first, weeks, month, data, todayIso, selectedI
             >
               <span
                 className={`grid size-7 place-items-center rounded-full text-sm transition ${
-                  iso === todayIso ? "bg-accent font-medium text-accent-ink shadow-[0_0_14px_rgb(165_151_255/0.5)]" : sel ? "ring-1 ring-foreground/50" : "group-hover:bg-raised"
+                  iso === todayIso ? "bg-accent font-medium text-accent-ink shadow-[0_0_14px_rgb(91_124_255/0.5)]" : sel ? "ring-1 ring-foreground/50" : "group-hover:bg-raised"
                 }`}
               >
                 {d.day}

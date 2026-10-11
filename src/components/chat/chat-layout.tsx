@@ -8,6 +8,8 @@ import { useMenu } from "@/lib/menu";
 import { HeaderCluster } from "@/components/shell/header-cluster";
 import { ChatList } from "./chat-list";
 import { useT } from "@/lib/i18n/client";
+import { ProIntro } from "@/components/billing/pro-intro";
+import { ProOutro } from "@/components/billing/pro-outro";
 
 /** One chat: a slim header (chats on a phone, the chat's own menu, notifications and profile) over the conversation. */
 export function ChatLayout({ hasMessages, conversationId, children }: { hasMessages: boolean; conversationId: string; children: ReactNode }) {
@@ -18,6 +20,8 @@ export function ChatLayout({ hasMessages, conversationId, children }: { hasMessa
   const [drawer, setDrawer] = useState(false);
   return (
     <div className="nova-fade flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col md:h-dvh">
+      <ProIntro />
+      <ProOutro />
       <header data-keep className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line/50 bg-background/70 px-5 backdrop-blur-xl md:px-8">
         <button type="button" onClick={() => setDrawer(true)} aria-label={t("المحادثات")} className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground md:hidden">
           <Menu className="size-[18px]" strokeWidth={1.6} aria-hidden />
@@ -83,7 +87,7 @@ export function ChatLayout({ hasMessages, conversationId, children }: { hasMessa
         )}
         <HeaderCluster />
       </header>
-      <div className="min-h-0 flex-1">{children}</div>
+      <div data-chat-surface className="min-h-0 flex-1">{children}</div>
 
       {drawer && (
         <div className="nova-fade fixed inset-0 z-50 flex flex-col bg-background px-6 pb-8 pt-5 md:hidden" role="dialog" aria-modal="true" aria-label={t("المحادثات")}>

@@ -5,7 +5,7 @@ import { Lock, Zap } from "lucide-react";
 import { untilText, type BillingStatus } from "./billing-client";
 import { useT } from "@/lib/i18n/client";
 
-type Parsed = { error: "QUOTA"; cost: number; status: BillingStatus } | { error: "PLAN_LIMIT"; reason: "photos"; max: number; plan: "FREE" | "PRO" };
+type Parsed = { error: "QUOTA"; cost: number; status: BillingStatus } | { error: "PLAN_LIMIT"; reason: "photos"; max: number; plan: "FREE" | "PRO" } | { error: "PLAN_LIMIT"; reason: "model"; plan: "FREE" | "PRO" };
 
 /** The chat's error text is the server's JSON; this turns a «not enough credits» / «Pro only» answer into something useful, or null. */
 export function parseQuotaError(message: string | undefined): Parsed | null {
@@ -32,11 +32,16 @@ export function QuotaNotice({ error }: { error: Parsed }) {
         <div className="min-w-0 flex-1">
           {out ? (
             <>
-              <p className="text-[17px]">{t("خلص رصيدك لليوم.")}</p>
+              <p className="text-[17px]">{t("خلص رصيدك حالياً.")}</p>
               <p className="mt-1.5 text-[14px] font-light leading-relaxed text-muted">
-                {t("هالرسالة بدها {cost} رصيد وباقي {left}. بيرجع رصيدك اليومي بعد {time}.", { cost: error.cost, left: error.status.totalLeft, time: untilText(error.status.resetsAt, t) })}
+                {t("هالرسالة بدها {cost} رصيد وباقي {left}. بيرجع رصيدك بعد {time}.", { cost: error.cost, left: error.status.totalLeft, time: untilText(error.status.resetsAt, t) })}
                 {error.status.plan === "FREE" ? t("أو كمّل الآن بـ Pro، أو اشتري رصيد إضافي.") : t("اشتري رصيد إضافي لتكمّل الآن.")}
               </p>
+            </>
+          ) : error.reason === "model" ? (
+            <>
+              <p className="text-[17px]">{t("Oplex Pro لمشتركي Pro.")}</p>
+              <p className="mt-1.5 text-[14px] font-light leading-relaxed text-muted">{t("فعّل Pro لتستخدمه، أو كمّل مع Oplex العادي.")}</p>
             </>
           ) : (
             <>

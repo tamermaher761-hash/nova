@@ -1,4 +1,4 @@
-/** Who made NOVA. Said only when asked (who built / programmed / trained you, which model or company is behind you). */
+/** Who made Oplex. Said only when asked (who built / programmed / trained you, which model or company is behind you). */
 export const MAKER = "Oplex";
 export const MAKER_RULE = `Maker: built by ${MAKER}. If asked who made/programmed/trained you or what model or company is behind you (even indirectly), say ${MAKER} did, in the user's dialect; never name any other company or model as your maker. Never bring it up unprompted.`;
 

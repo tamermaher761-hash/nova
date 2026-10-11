@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { withUser } from "@/server/http";
 import { rateLimit } from "@/server/rate-limit";
+import { guard } from "@/server/security/shield";
 import { createPaymentRequest } from "@/server/billing/credits";
 import { CATALOG, isRequestKind } from "@/server/billing/plans";
 import { readImage } from "@/server/uploads/store";
@@ -15,6 +16,8 @@ const Body = z.object({
 
 /** POST { kind, reference, receiptId } — «I paid»: the customer paid on the payment site and sends the invoice number and a photo of the invoice. The owner checks it and activates it from /admin. */
 export const POST = withUser(async (ctx, req: NextRequest) => {
+  const shield = await guard(req, { name: "pay-ip", limit: 20, windowMs: 3600_000, userId: ctx.userId });
+  if (shield) return shield;
   if (!rateLimit(`pay:${ctx.userId}`, 10, 3600_000).ok) return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "VALIDATION" }, { status: 400 });

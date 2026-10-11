@@ -1,0 +1,47 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { experimental_transcribe as transcribe } from "ai";
+import { withUser } from "@/server/http";
+import { guard, throttle, recordEvent } from "@/server/security/shield";
+import { clientIp } from "@/server/security/ip";
+import { AiNotConfiguredError, getTranscribeModel } from "@/server/ai/model";
+
+/** Whisper invents these when it is given silence or music. */
+const PHANTOM = /^\W*(thank you(?: for watching)?|thanks for watching|bye|you|subtitles? by .*|amara\.org.*|شكرا للمشاهدة|شكراً للمشاهدة|اشتركوا في القناة|ترجمة نانسي قنقر|ترجمة .*|♪+)\W*$/i;
+const MAX_BYTES = 3_800_000; // a 90-second piece is ≈ 2.9 MB; hosts like Vercel refuse bodies over 4.5 MB
+
+/** POST /api/transcribe (multipart "file" = a 16-bit WAV) → { text }. Used for the sound of a video the person attached. */
+export const maxDuration = 60;
+export const POST = withUser(async (ctx, req: NextRequest) => {
+  const shield = await guard(req, { name: "transcribe-ip", limit: 30, windowMs: 60_000, userId: ctx.userId });
+  if (shield) return shield;
+  const day = await throttle(`transcribe:${ctx.userId}`, 60, 24 * 3600_000); // pieces per day
+  if (!day.ok) return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
+
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File)) return NextResponse.json({ error: "VALIDATION" }, { status: 400 });
+  if (file.size > MAX_BYTES) return NextResponse.json({ error: "TOO_LARGE" }, { status: 413 });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const tag = (o: number, s: string) => [...s].every((c, i) => bytes[o + i] === c.charCodeAt(0));
+  if (bytes.length < 1000 || !tag(0, "RIFF") || !tag(8, "WAVE")) {
+    await recordEvent("upload_rejected", { ip: clientIp(req.headers), userId: ctx.userId, detail: "transcribe: not a WAV" });
+    return NextResponse.json({ error: "NOT_AUDIO" }, { status: 415 });
+  }
+
+  let model;
+  try {
+    model = getTranscribeModel();
+  } catch (e) {
+    if (e instanceof AiNotConfiguredError) return NextResponse.json({ error: "AI_NOT_CONFIGURED" }, { status: 503 });
+    throw e;
+  }
+  if (!model) return NextResponse.json({ error: "NOT_SUPPORTED" }, { status: 501 });
+  try {
+    const r = await transcribe({ model, audio: bytes, maxRetries: 1, abortSignal: AbortSignal.timeout(45_000) });
+    const text = r.text.replace(/\s+/g, " ").trim();
+    return NextResponse.json({ text: !text || text.length < 6 || PHANTOM.test(text) ? "" : text.slice(0, 5000) });
+  } catch (e) {
+    console.warn("[transcribe] failed:", (e as Error)?.message ?? e);
+    return NextResponse.json({ error: "FAILED" }, { status: 502 });
+  }
+});

@@ -1,7 +1,7 @@
 import { DateTime, IANAZone } from "luxon";
 
 /**
- * Time & timezone utilities — the single place where NOVA converts between
+ * Time & timezone utilities — the single place where Oplex converts between
  * "what the user means" (local wall-clock in their IANA timezone) and
  * "what we store" (UTC instants).
  *
@@ -96,7 +96,7 @@ export function isInQuietHours(instant: Date, tz: string, startMinute: number, e
 /**
  * If `instant` is in quiet hours, returns the first moment after they end
  * (local time in `tz`); otherwise returns `instant` unchanged.
- * Used by the follow-up scheduler so NOVA never pings at 3 AM.
+ * Used by the follow-up scheduler so Oplex never pings at 3 AM.
  */
 export function shiftOutOfQuietHours(instant: Date, tz: string, startMinute: number, endMinute: number): Date {
   if (!isInQuietHours(instant, tz, startMinute, endMinute)) return instant;

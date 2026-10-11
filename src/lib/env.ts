@@ -20,6 +20,7 @@ const EnvSchema = z.object({
   AI_MODEL: z.string().optional(), // override the default model id
   LEARN_MODEL: z.string().optional(), // small model for background learning (Groq default: qwen/qwen3.8-27b → gpt-oss-20b)
   AI_VISION_MODEL: z.string().optional(), // reads the user's photos (Groq default: qwen/qwen3.8-27b — gpt-oss can't see images)
+  AI_TRANSCRIBE_MODEL: z.string().optional(), // speech-to-text for video sound (Groq default: whisper-large-v3-turbo; OpenAI: whisper-1)
   AI_TOOLS: z.enum(["smart", "all"]).default("smart"), // "smart" = each message gets only the instructions/tools it needs (≈ 70–90% fewer input tokens); "all" = every tool, every time
   AI_LEAN: z.enum(["on", "off"]).optional(), // "on" = fewer tools/history per message (tiny free tiers only; it breaks the cached prefix). Default: off
   AI_FALLBACK_MODELS: z.string().optional(), // comma list tried when the main model is rate-limited
@@ -36,8 +37,9 @@ const EnvSchema = z.object({
   VAPID_SUBJECT: z.string().default("mailto:nova@localhost"),
   // Money. Plans, prices and limits are numbers you can change without touching code (USD; credits ≈ messages).
   ADMIN_EMAILS: z.string().optional(), // comma list: who can open /admin (approve payments, grant Pro / credits, see revenue vs. cost)
-  FREE_DAILY_CREDITS: z.coerce.number().int().min(1).default(20),
-  PRO_DAILY_CREDITS: z.coerce.number().int().min(1).default(300),
+  CREDIT_WINDOW_HOURS: z.coerce.number().int().refine((h) => [1, 2, 3, 4, 6, 8, 12, 24].includes(h), "must divide 24").default(4), // credits come back every this many hours (the «daily» numbers below are per window)
+  FREE_DAILY_CREDITS: z.coerce.number().int().min(1).default(30), // per window
+  PRO_DAILY_CREDITS: z.coerce.number().int().min(1).default(200), // per window
   PRO_PRICE_USD: z.coerce.number().min(0).default(7),
   PACK_S_CREDITS: z.coerce.number().int().min(1).default(200),
   PACK_S_PRICE_USD: z.coerce.number().min(0).default(3),
@@ -48,6 +50,7 @@ const EnvSchema = z.object({
   PAYMENT_CONTACT: z.string().optional(), // e.g. https://wa.me/9627XXXXXXXX — where people send the transfer receipt
   COST_IN_PER_MTOK: z.coerce.number().min(0).default(0.15), // what one million input tokens cost you (the admin page estimates profit with it)
   COST_OUT_PER_MTOK: z.coerce.number().min(0).default(0.6),
+  SAFE_BROWSING_API_KEY: z.string().optional(), // Google Safe Browsing: when set, links people send are also checked against Google's list of dangerous sites
   // Extra origins allowed to sign in (e.g. an https tunnel to test on your phone), comma-separated.
   TRUSTED_ORIGINS: z.string().optional(),
 });

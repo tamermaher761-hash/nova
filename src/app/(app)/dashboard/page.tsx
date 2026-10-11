@@ -124,7 +124,7 @@ async function Today() {
             </Link>
           </div>
           {items.length === 0 ? (
-            <p className="py-10 text-sm text-faint">{t("لا مواعيد ولا مهام. احكي لـ NOVA شو عندك.")}</p>
+            <p className="py-10 text-sm text-faint">{t("لا مواعيد ولا مهام. احكي لـ Oplex شو عندك.")}</p>
           ) : (
             <ol>
               {items.map((it) => (

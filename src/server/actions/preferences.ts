@@ -21,7 +21,7 @@ export async function saveTimezone(input: unknown): Promise<{ ok: boolean }> {
 
 export type InstructionsState = { status: "idle" } | { status: "success" } | { status: "error"; message: string };
 
-/** The user's own instructions for NOVA (≤ 800 chars). Empty = none. Stored as typed; they only ever affect THEIR chats. */
+/** The user's own instructions for Oplex (≤ 800 chars). Empty = none. Stored as typed; they only ever affect THEIR chats. */
 export async function saveCustomInstructions(_prev: InstructionsState, form: FormData): Promise<InstructionsState> {
   const user = await requireUser();
   const raw = String(form.get("customInstructions") ?? "").replace(/\r\n/g, "\n").trim();
@@ -30,7 +30,7 @@ export async function saveCustomInstructions(_prev: InstructionsState, form: For
   return { status: "success" };
 }
 
-/** The name the user gives their AI (≤ 24 chars, no line breaks). Empty = NOVA. */
+/** The name the user gives their AI (≤ 24 chars, no line breaks). Empty = Oplex. */
 export async function saveAssistantName(_prev: InstructionsState, form: FormData): Promise<InstructionsState> {
   const user = await requireUser();
   const raw = String(form.get("assistantName") ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();

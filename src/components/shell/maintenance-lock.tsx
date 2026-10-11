@@ -29,7 +29,7 @@ export function MaintenanceLock({ message, until }: { message: string; until: st
           <Wrench strokeWidth={1.5} className="nova-wrench" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[17px]">{tx("NOVA بالصيانة.")}</p>
+          <p className="text-[17px]">{tx("Oplex بالصيانة.")}</p>
           <p className="mt-1 text-[13.5px] font-light leading-relaxed text-muted">
             {message}
             {left ? (

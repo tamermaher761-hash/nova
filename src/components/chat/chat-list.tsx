@@ -19,12 +19,20 @@ const groupOf = (c: Item) => (c.pinned ? "مثبّتة" : bucket(c.updatedAt));
 export function useNewChat(onNavigate?: () => void) {
   const router = useRouter();
   return useCallback(async () => {
-    const r = await fetch("/api/conversations", { method: "POST" }).catch(() => null);
-    if (!r?.ok) return;
+    // fade the current chat out, swap, fade the new one in (the CSS is on [data-chat-surface])
+    const root = document.documentElement;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!calm) root.dataset.chatFade = "out";
+    const [r] = await Promise.all([fetch("/api/conversations", { method: "POST" }).catch(() => null), new Promise((ok) => setTimeout(ok, calm ? 0 : 260))]);
+    if (!r?.ok) {
+      delete root.dataset.chatFade;
+      return;
+    }
     const { id } = (await r.json()) as { id: string };
     onNavigate?.();
     router.push(`/chat/${id}`);
     refreshChats();
+    setTimeout(() => delete root.dataset.chatFade, 420); // the new chat is on screen by now → fade it in
   }, [router, onNavigate]);
 }
 

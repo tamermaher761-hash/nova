@@ -24,12 +24,17 @@ export const isRequestKind = (k: string): k is RequestKind => k in CATALOG;
 
 /** What a message costs in credits (the same rules the pricing page explains). */
 export const PHOTO_CREDITS = 3;
+export const FRAME_CREDITS = 1;
+export const VIDEO_BASE_CREDITS = 2;
 export const MAX_MESSAGE_CREDITS = 40;
-export function messageCost(o: { math?: boolean; lesson?: boolean; exam?: boolean; deep?: boolean; live?: boolean; photos: number }): number {
+/** `photos` = pictures; `frames` = stills taken from a video (cheaper each, plus a small fee for «watching» it). */
+export function messageCost(o: { math?: boolean; lesson?: boolean; exam?: boolean; deep?: boolean; live?: boolean; photos: number; frames?: number; /** answered by «Oplex Pro» (deeper thinking) */ proModel?: boolean }): number {
   let c = 1;
   if (o.math || o.lesson || o.exam || o.deep) c += 1; // long, careful answers
   if (o.live) c += 1; // a web search
+  if (o.proModel) c += 1; // Oplex Pro thinks longer
   c += Math.max(0, o.photos) * PHOTO_CREDITS;
+  if (o.frames && o.frames > 0) c += VIDEO_BASE_CREDITS + o.frames * FRAME_CREDITS;
   return Math.min(c, MAX_MESSAGE_CREDITS);
 }
 

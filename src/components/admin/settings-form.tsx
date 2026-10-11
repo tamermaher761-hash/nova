@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { saveSettingsAction, type AdminResult } from "@/server/actions/admin";
 import type { RuntimeSettings } from "@/server/admin/settings";
 
-const field = "h-11 w-full min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[14px] font-light tabular-nums outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)]";
+const field = "h-11 w-full min-w-0 rounded-xl border border-line bg-background/40 px-3.5 text-[14px] font-light tabular-nums outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]";
 
 function Num({ name, label, hint, value, defaultValue }: { name: string; label: string; hint: string; value: number; defaultValue: number }) {
   return (
@@ -25,8 +25,8 @@ export function SettingsForm({ values, defaults }: { values: RuntimeSettings; de
         <h2 className="mb-1 text-xl font-light">الحدود</h2>
         <p className="mb-5 text-[13.5px] font-light text-muted">الرصيد ≈ رسالة. التغيير بيمشي على الكل فوراً.</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Num name="freeDailyCredits" label="رصيد المجاني باليوم" hint="لكل حساب مجاني" value={values.freeDailyCredits} defaultValue={defaults.freeDailyCredits} />
-          <Num name="proDailyCredits" label="رصيد Pro باليوم" hint="لكل مشترك" value={values.proDailyCredits} defaultValue={defaults.proDailyCredits} />
+          <Num name="freeDailyCredits" label="رصيد المجاني كل 4 ساعات" hint="لكل حساب مجاني" value={values.freeDailyCredits} defaultValue={defaults.freeDailyCredits} />
+          <Num name="proDailyCredits" label="رصيد Pro كل 4 ساعات" hint="لكل مشترك" value={values.proDailyCredits} defaultValue={defaults.proDailyCredits} />
           <Num name="guestMessages" label="رسائل الضيف" hint="قبل ما يسجّل دخول" value={values.guestMessages} defaultValue={defaults.guestMessages} />
           <Num name="freeMaxPhotos" label="صور المجاني بالرسالة" hint="أقصى 20" value={values.freeMaxPhotos} defaultValue={defaults.freeMaxPhotos} />
           <Num name="proMaxPhotos" label="صور Pro بالرسالة" hint="أقصى 20" value={values.proMaxPhotos} defaultValue={defaults.proMaxPhotos} />
@@ -43,7 +43,7 @@ export function SettingsForm({ values, defaults }: { values: RuntimeSettings; de
         <h2 className="mb-1 text-xl font-light">وضع الصيانة</h2>
         <p className="mb-5 text-[13.5px] font-light text-muted">بيوقف الشات للكل (وللضيوف) وبيظهر لهم قفل فيه رسالتك وعدّاد. إنت كأدمن بتضل تقدر تحكي وتفتح اللوحة.</p>
         <label className="mb-4 flex cursor-pointer items-center gap-3 text-[14px] font-light">
-          <input type="checkbox" name="maintenance" defaultChecked={values.maintenance} className="size-4 accent-[#a597ff]" />
+          <input type="checkbox" name="maintenance" defaultChecked={values.maintenance} className="size-4 accent-[#5b7cff]" />
           فعّل وضع الصيانة
         </label>
         <input name="maintenanceMessage" defaultValue={values.maintenanceMessage} maxLength={200} className={field} />
@@ -52,6 +52,15 @@ export function SettingsForm({ values, defaults }: { values: RuntimeSettings; de
           المدة المتوقعة (دقائق)
           <input name="maintenanceMinutes" type="number" min={0} placeholder={values.maintenanceUntil ? "اتركه فاضي لتبقي الوقت الحالي" : "مثلاً 30"} className={field} />
           <span className="text-[11.5px] text-faint">بيظهر للناس عدّاد تنازلي. {values.maintenance && values.maintenanceUntil ? `الحالي: ${new Date(values.maintenanceUntil).toLocaleString("ar-u-nu-latn", { dateStyle: "short", timeStyle: "short" })}` : ""}</span>
+        </label>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-xl font-light">الروابط</h2>
+        <p className="mb-5 text-[13.5px] font-light text-muted">لما حدا يبعت رابط، Oplex بيفتحه وبيفحصه (وين بيودّي فعلاً، علامات الاحتيال) وبيقرأ محتواه. بتقدر توقفه إذا بدك.</p>
+        <label className="flex cursor-pointer items-center gap-3 text-[14px] font-light">
+          <input type="checkbox" name="linkCheck" defaultChecked={values.linkCheck} className="size-4 accent-[#5b7cff]" />
+          خلّي Oplex يفتح الروابط ويفحصها
         </label>
       </section>
 

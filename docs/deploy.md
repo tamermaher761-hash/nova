@@ -1,4 +1,4 @@
-# NOVA على Vercel + Supabase
+# Oplex على Vercel + Supabase
 
 الكود جاهز. اللي ناقص هو حساباتك ومفاتيحك، وهدول بتعملهم إنت.
 
@@ -28,10 +28,17 @@ Vercel ما فيه قرص ثابت، فملفات القاعدة والصور ا
 | `CRON_SECRET` | سلسلة عشوائية 16+ حرف |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | `npm run push:keys` مرة وحدة |
 | `ADMIN_EMAILS` | إيميلك |
+| `SAFE_BROWSING_API_KEY` (اختياري) | مفتاح Google Safe Browsing لفحص الروابط |
+| `AI_TRANSCRIBE_MODEL` (اختياري) | موديل تحويل صوت الفيديو لنص (Groq: `whisper-large-v3-turbo`) |
+| `CREDIT_WINDOW_HOURS` / `FREE_DAILY_CREDITS` / `PRO_DAILY_CREDITS` (اختياري) | مدة فترة الرصيد (4 ساعات) وحدّ كل فترة (30 مجاني، 200 Pro) |
 | `PAYMENT_URL` / `PAYMENT_CONTACT` | موقع الدفع وواتساب/تواصل |
 
 5. **انشر** (أو Redeploy). الـbuild بيشغّل `prisma migrate deploy` على Supabase وبعدها `next build`.
 6. **اختبر:** سجّل حساب، ابعت رسالة وصورة، وافتح `/admin`.
+
+## حالة قاعدة Supabase الحالية
+مشروع **oplex** (`hcdgvjpqcsdcdeuymcvn`، سيول) جاهز: كل الـmigrations مطبّقة ومسجّلة بـ`_prisma_migrations` (فـ`prisma migrate deploy` على Vercel ما بيعمل شي إلا إذا أضفت migration جديدة). RLS مفعّل على كل الجداول بدون policies، يعني المفتاح العام ما بيقرأ ولا بيكتب شي، والتطبيق بيتصل مباشرة كـpostgres. **أي جدول جديد لازم يضيف `ENABLE ROW LEVEL SECURITY` بالـmigration تاعه.**
+باقي عليك بس: كلمة سر القاعدة (Settings ← Database ← Reset database password) وعنواني الـpooler.
 
 ## التطوير المحلي
 القاعدة محلياً Postgres بدون تنصيب (PGlite): شغّل **`npm run dev:db`** بترمنال لحاله وخليه شغّال، وبعدها **`npm run dev`**. بياناتك بتنحفظ بـ`.data/pgdata`. (أو أي Postgres عندك: غيّر `DATABASE_URL`، ونفّذ `npx prisma migrate deploy`.)

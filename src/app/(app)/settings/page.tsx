@@ -20,6 +20,7 @@ import { Block, Panel } from "@/components/settings/ui";
 import { listPlaces } from "@/server/companion/location";
 import { getT } from "@/lib/i18n/server";
 import { Arrow } from "@/components/shell/arrow";
+import { OplexCredit } from "@/components/brand/oplex";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -78,7 +79,7 @@ async function SettingsContent() {
 
   return (
     <>
-      <ProfileHero name={user.name} email={user.email} assistant={p.assistantName?.trim() || "NOVA"} timezone={p.timezone} location={p.locationEnabled} tracking={p.activityEnabled} />
+      <ProfileHero name={user.name} email={user.email} assistant={p.assistantName?.trim() || "Oplex"} timezone={p.timezone} location={p.locationEnabled} tracking={p.activityEnabled} />
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-16">
         <div className="flex min-w-0 flex-col gap-16">
@@ -89,7 +90,7 @@ async function SettingsContent() {
             </div>
           </SettingsSection>
 
-          <SettingsSection id="plan" n={2} icon={<Zap strokeWidth={1.5} aria-hidden />} title={t("الاشتراك والرصيد")} hint={t("باقتك، كم باقي اليوم، وطلبات الدفع.")}>
+          <SettingsSection id="plan" n={2} icon={<Zap strokeWidth={1.5} aria-hidden />} title={t("الاشتراك والرصيد")} hint={t("باقتك، كم باقي، وطلبات الدفع.")}>
             <BillingPanel />
           </SettingsSection>
 
@@ -123,7 +124,7 @@ async function SettingsContent() {
           <SettingsSection id="account" n={5} icon={<UserRound strokeWidth={1.5} aria-hidden />} title={t("بياناتي وحسابي")} hint={t("شوف بياناتك، نزّلها، أو سجّل خروج.")}>
             <div className="flex flex-col gap-4">
               <Panel className="divide-y divide-line overflow-hidden">
-                <LinkRow href="/memory" icon={Brain} title={t("الذاكرة")} hint={t("شو بيعرف NOVA عنك. عدّل أو احذف.")} />
+                <LinkRow href="/memory" icon={Brain} title={t("الذاكرة")} hint={t("شو بيعرف Oplex عنك. عدّل أو احذف.")} />
                 <LinkRow href="/usage" icon={Gauge} title={t("الاستهلاك")} hint={t("كم توكن بتاكل كل رسالة.")} />
                 <LinkRow href="/api/calendar/export" icon={Download} title={t("تصدير التقويم")} hint={t("نزّل مواعيدك كملف .ics للموبايل.")} download />
               </Panel>
@@ -140,6 +141,9 @@ async function SettingsContent() {
           <SettingsNav sections={SECTIONS.map((s) => ({ ...s, label: t(s.label) }))} />
         </div>
       </div>
+      <p className="mt-16 text-center">
+        <OplexCredit />
+      </p>
     </>
   );
 }

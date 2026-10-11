@@ -17,7 +17,10 @@
     "push:keys": "node scripts/vapid.mjs",
     "fast": "next build && next start",
     "vercel-build": "prisma migrate deploy && next build",
-    "dev:db": "node scripts/dev-db.mjs"
+    "dev:db": "node scripts/dev-db.mjs",
+    "db:supabase:check": "node scripts/db-check.mjs .env.supabase",
+    "db:supabase:migrate": "node scripts/with-env.mjs .env.supabase -- prisma migrate deploy",
+    "dev:supabase": "node scripts/with-env.mjs .env.supabase -- next dev"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.75",

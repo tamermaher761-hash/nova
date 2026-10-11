@@ -1,4 +1,4 @@
-# NOVA — Architecture & Plan
+# Oplex — Architecture & Plan
 
 > Proactive Personal AI Assistant. هذا المستند هو المرجع التقني للمشروع. أي قرار كبير يتغير → نحدّث هذا الملف.
 > آخر تحديث: 2026-10-07
@@ -9,7 +9,7 @@
 
 ## A. Product Overview
 
-NOVA مساعد شخصي يفهم الكلام الطبيعي (عربي/إنجليزي)، يحوّله إلى بيانات منظمة (Events, Tasks, Reminders, Goals, Notes, Memory)، ثم **يتابع من تلقاء نفسه** في الوقت المناسب.
+Oplex مساعد شخصي يفهم الكلام الطبيعي (عربي/إنجليزي)، يحوّله إلى بيانات منظمة (Events, Tasks, Reminders, Goals, Notes, Memory)، ثم **يتابع من تلقاء نفسه** في الوقت المناسب.
 
 الفرق الجوهري عن أي Chatbot:
 
@@ -32,7 +32,7 @@ User → Agent → Understand intent → Tools (validated) → Database
 
 ## B. Feature List
 
-### MVP (هدفه: أستخدم NOVA يوميًا)
+### MVP (هدفه: أستخدم Oplex يوميًا)
 | Area | Features |
 |---|---|
 | Foundation | Auth (email/password), user timezone + preferences, layout mobile-first, Activity log |
@@ -140,7 +140,7 @@ User 1─* Note, Activity, PendingAction, PushSubscription, FocusSession
 | `userId` على **كل** جدول (حتى GoalMilestone) | User isolation بفلتر واحد بدون joins، وسهل نعمل audit: أي query بدون userId = bug |
 | User → UserPreference (1:1) | "Profile" + settings (timezone, quiet hours, budget). جدول منفصل حتى لا نلمس جدول Better Auth |
 | Conversation → Message | short-term context، و `summary` يضغط المحادثات الطويلة |
-| Message → FollowUp | لما NOVA يرسل "هل الموعد قائم؟" نعرف أي follow-up تنتظر رد. هذا ما يجعل "تغير صار الساعة 4" مفهومة |
+| Message → FollowUp | لما Oplex يرسل "هل الموعد قائم؟" نعرف أي follow-up تنتظر رد. هذا ما يجعل "تغير صار الساعة 4" مفهومة |
 | Event self-relation | recurring: الحدث الأساسي فيه `rrule`، والاستثناءات (occurrence معدّلة) صفوف تشير للأب |
 | Event.scheduleVersion ↔ FollowUp.sourceVersion | أي تغيير للوقت يرفع الـversion → follow-ups القديمة تُلغى بأمان حتى لو كانت قيد المعالجة |
 | Reminder → FollowUp | Reminder = نية المستخدم ("ذكرني")؛ FollowUp = تنفيذ النظام. فصلهم يسمح بـrecurring reminders و retries |
@@ -164,7 +164,7 @@ User 1─* Note, Activity, PendingAction, PushSubscription, FocusSession
 POST /api/chat  (auth → userId, rate limit)
   │
   ├─ 1. Context builder
-  │     • system prompt: who NOVA is, rules, language
+  │     • system prompt: who Oplex is, rules, language
   │     • NOW: "2026-10-07 (Wednesday) 18:04, Asia/Amman"  ← computed server-side
   │     • awaiting follow-ups (SENT + expectsResponse) for this user
   │     • relevant ACTIVE memories (keyword search MVP → pgvector later)

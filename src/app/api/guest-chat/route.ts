@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import type { UIMessage } from "ai";
 import { rateLimit } from "@/server/rate-limit";
+import { guard } from "@/server/security/shield";
 import { AiNotConfiguredError, getChatModel, getProviderOptions } from "@/server/ai/model";
 import { friendlyModelError } from "@/server/ai/agent";
 import { GUEST_MAX_INPUT_CHARS, GUEST_MAX_MESSAGES, runGuestTurn } from "@/server/ai/guest";
@@ -43,6 +44,9 @@ export async function POST(req: NextRequest) {
   const ip = ipOf(req);
   if (!rateLimit(`guest-ip:${ip}`, 16, 24 * 3600_000).ok || !rateLimit(`guest-min:${ip}`, 4, 60_000).ok || !rateLimit("guest-all", 400, 3600_000).ok)
     return NextResponse.json({ error: "GUEST_BUSY" }, { status: 429 });
+
+  const shield = await guard(req, { name: "guest-day", limit: 16, windowMs: 24 * 3600_000 }); // the same limit, counted in the database (shared by every server instance)
+  if (shield) return NextResponse.json({ error: shield.status === 403 ? "BLOCKED" : "GUEST_BUSY" }, { status: shield.status });
 
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });

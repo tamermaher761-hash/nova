@@ -11,7 +11,7 @@ import { createDefaultPreferences } from "@/server/services/preference.service";
  * Sessions are stored in the `session` table (revocable), cookie is httpOnly.
  */
 export const auth = betterAuth({
-  appName: "NOVA",
+  appName: "Oplex",
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: env.TRUSTED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean),
   secret: env.BETTER_AUTH_SECRET,

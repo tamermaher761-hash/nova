@@ -34,6 +34,7 @@ const RUNNING_LABEL: Record<string, string> = {
   find_nearby: "عم أدوّر عالخريطة",
   search_history: "عم دوّر بمحادثاتنا",
   browser_search: "عم دوّر عالنت",
+  check_link: "عم أفتح الرابط وأفحصه",
   save_place: "عم احفظ المكان",
   where_was_i: "عم شوف وين رحت",
   delete_place: "عم انسى المكان",
@@ -96,6 +97,24 @@ export function ToolPart({
   if (name === "get_weather") return isWeather(output) ? <WeatherCard w={output} /> : null;
   if (name === "find_nearby") return <Chip>{t("دوّرت عالخريطة")}</Chip>;
   if (name === "browser_search") return <Chip>{t("بحثت عالنت")}</Chip>;
+  if (name === "check_link") {
+    const r = output as { final_url?: string; safety?: { level?: string }; error?: string } | undefined;
+    if (!r?.final_url || !r.safety?.level) return null;
+    let host = r.final_url;
+    try {
+      host = new URL(r.final_url).hostname.replace(/^www\./, "");
+    } catch {
+      /* show it as is */
+    }
+    const level = r.safety.level;
+    return (
+      <div dir="ltr" className={`nova-fade inline-flex max-w-full items-center gap-2 text-xs ${level === "danger" ? "text-danger" : level === "caution" ? "text-foreground/80" : "text-faint"}`}>
+        <span aria-hidden>{level === "danger" ? "⛔" : level === "caution" ? "⚠️" : "🛡️"}</span>
+        <span className="truncate">{host}</span>
+        <span dir={undefined} className="shrink-0">· {level === "danger" ? t("خطر") : level === "caution" ? t("انتبه") : t("ما لقيت علامات خطر")}</span>
+      </div>
+    );
+  }
   if (name === "search_history") return <Chip>{t("رجعت لمحادثاتنا القديمة")}</Chip>;
   if (name === "save_place" && (output as { saved?: string })?.saved) return <Chip tone="ok">{t("حفظت «{name}»", { name: (output as { saved: string }).saved })}</Chip>;
   if (name === "where_was_i") return <Chip>{t("رجعت لسجل أماكنك")}</Chip>;

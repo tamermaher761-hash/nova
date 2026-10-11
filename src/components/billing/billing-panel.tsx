@@ -34,7 +34,7 @@ export function BillingPanel() {
 
         <div className="mt-7">
           <div className="flex items-baseline justify-between text-[13.5px] font-light">
-            <span className="text-muted">{t("رصيد اليوم")}</span>
+            <span className="text-muted">{t("رصيد هالفترة")}</span>
             <span className="tabular-nums">
               {s.dailyLeft} <span className="text-faint">/ {s.dailyLimit}</span>
             </span>

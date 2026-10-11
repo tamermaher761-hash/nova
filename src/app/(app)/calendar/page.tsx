@@ -146,7 +146,7 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Legend />
         <Link href="/chat" className="text-xs text-faint transition-colors hover:text-accent">
-          {t("للإضافة أو التعديل، احكي لـ NOVA ←")}
+          {t("للإضافة أو التعديل، احكي لـ Oplex ←")}
         </Link>
       </div>
     </div>

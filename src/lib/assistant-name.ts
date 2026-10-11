@@ -9,16 +9,16 @@ let loaded = false;
 
 const read = () => {
   try {
-    return localStorage.getItem(KEY) || "NOVA";
+    return localStorage.getItem(KEY) || "Oplex";
   } catch {
-    return "NOVA";
+    return "Oplex";
   }
 };
 let current: string | null = null;
 const get = () => (current ??= read());
 
 export function setAssistantName(name: string | null) {
-  current = name?.trim() || "NOVA";
+  current = name?.trim() || "Oplex";
   try {
     localStorage.setItem(KEY, current);
   } catch {}
@@ -34,8 +34,8 @@ export function useAssistantName(): string {
       .then((j: { name: string | null } | null) => j && setAssistantName(j.name))
       .catch(() => undefined);
   }, []);
-  return useSyncExternalStore((fn) => (listeners.add(fn), () => listeners.delete(fn)), get, () => "NOVA");
+  return useSyncExternalStore((fn) => (listeners.add(fn), () => listeners.delete(fn)), get, () => "Oplex");
 }
 
-/** Wide letter-spacing suits «NOVA» but breaks Arabic letters apart — an Arabic name keeps its normal spacing. */
+/** Wide letter-spacing suits «Oplex» but breaks Arabic letters apart — an Arabic name keeps its normal spacing. */
 export const markStyle = (name: string) => (/[؀-ۿ]/.test(name) ? { letterSpacing: "normal" } : undefined);

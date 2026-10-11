@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { LanguageSwitch } from "@/components/shell/language-switch";
+import { OplexCredit } from "@/components/brand/oplex";
 
 /**
  * The header for everything outside the app (the guest chat, sign in / sign up, a missing page): the wordmark on one side, and on the
@@ -26,18 +27,19 @@ export function SiteHeader({ highlight }: { highlight?: "sign-in" | "sign-up" })
   return (
     <header className="sticky top-0 z-40 border-b border-line/60 bg-background/65 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
-        <Link href="/" className="group flex items-center gap-3 text-[14px] font-medium tracking-[0.38em]" aria-label={t("NOVA — الصفحة الرئيسية")}>
+        <Link href="/" className="group flex items-center gap-3 text-[14px] font-medium tracking-[0.38em]" aria-label={t("Oplex — الصفحة الرئيسية")}>
           <span className="nova-mark size-2.5 transition-transform duration-500 group-hover:scale-125" aria-hidden />
-          NOVA
+          Oplex
         </Link>
         <nav className="flex items-center gap-2" aria-label={t("الحساب")}>
+          <OplexCredit className="me-2 hidden lg:inline-flex" />
           <LanguageSwitch />
           <Link href="/pricing" className="hidden rounded-full px-4 py-2 text-[13.5px] font-light text-muted transition-colors hover:text-foreground sm:block">
             {t("الباقات")}
           </Link>
           {signedIn ? (
             <Link href="/chat" className="nova-cta px-5 py-2 text-[13.5px]">
-              {t("افتح NOVA")}
+              {t("افتح Oplex")}
             </Link>
           ) : (
             <>

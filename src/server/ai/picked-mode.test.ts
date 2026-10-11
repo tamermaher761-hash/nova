@@ -4,7 +4,7 @@ import { GUEST_SYSTEM } from "./guest";
 import { MAKER, MAKER_RULE } from "./identity";
 import { detectStudy, withMode } from "./context-select";
 
-describe("who made NOVA", () => {
+describe("who made Oplex", () => {
   test("the guest prompt says Oplex and forbids naming another maker", () => {
     assert.ok(GUEST_SYSTEM.includes(MAKER));
     assert.match(MAKER_RULE, /never name any other company/i);

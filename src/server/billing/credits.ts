@@ -2,6 +2,7 @@ import "server-only";
 import { DateTime } from "luxon";
 import { db } from "@/server/db/client";
 import { getSettings, type RuntimeSettings } from "@/server/admin/settings";
+import { env } from "@/lib/env";
 import { CATALOG, PLANS, type PlanId, type RequestKind } from "./plans";
 
 export type BillingStatus = {
@@ -12,19 +13,34 @@ export type BillingStatus = {
   usedToday: number;
   dailyLeft: number;
   packCredits: number;
-  /** What can still be spent right now (the rest of today's allowance + bought credits). */
+  /** What can still be spent right now (the rest of this window's allowance + bought credits). */
   totalLeft: number;
-  /** When today's allowance comes back (start of the next local day). */
+  /** When the allowance comes back (the next window starts: every CREDIT_WINDOW_HOURS hours, from local midnight). */
   resetsAt: string;
   maxPhotos: number;
   activity: boolean;
+  /** Pro just began and the person has not seen the welcome intro yet. */
+  proIntro: boolean;
+  /** Pro has ended (ran out, or an admin took it away) and the person has not seen the goodbye yet. */
+  proEnded: boolean;
 };
 export type Charge = { day: string; daily: number; pack: number };
 
-const dayOf = (tz: string, now: Date) => DateTime.fromJSDate(now, { zone: tz }).toISODate()!;
+/**
+ * The allowance is per WINDOW (default 4 hours, counted from local midnight: 00–04, 04–08, …), not per day. A window is stored as
+ * «YYYY-MM-DD#n» in the same `day` column, so a new window simply starts with a fresh row.
+ */
+export const windowOf = (tz: string, now: Date) => {
+  const t = DateTime.fromJSDate(now, { zone: tz });
+  return `${t.toISODate()}#${Math.floor(t.hour / env.CREDIT_WINDOW_HOURS)}`;
+};
+const nextReset = (tz: string, now: Date) => {
+  const t = DateTime.fromJSDate(now, { zone: tz });
+  return t.startOf("day").plus({ hours: (Math.floor(t.hour / env.CREDIT_WINDOW_HOURS) + 1) * env.CREDIT_WINDOW_HOURS }).toUTC().toISO()!;
+};
 const planAt = (proUntil: Date | null, now: Date): PlanId => (proUntil && proUntil.getTime() > now.getTime() ? "PRO" : "FREE");
 
-function statusOf(billing: { proUntil: Date | null; packCredits: number }, used: number, tz: string, now: Date, set: RuntimeSettings): BillingStatus {
+function statusOf(billing: { proUntil: Date | null; proSince?: Date | null; proIntroAt?: Date | null; proOutroAt?: Date | null; packCredits: number }, used: number, tz: string, now: Date, set: RuntimeSettings): BillingStatus {
   const plan = planAt(billing.proUntil, now);
   const p = { ...PLANS[plan], dailyCredits: plan === "PRO" ? set.proDailyCredits : set.freeDailyCredits, maxPhotos: plan === "PRO" ? set.proMaxPhotos : set.freeMaxPhotos };
   const dailyLeft = Math.max(0, p.dailyCredits - used);
@@ -37,9 +53,12 @@ function statusOf(billing: { proUntil: Date | null; packCredits: number }, used:
     dailyLeft,
     packCredits: billing.packCredits,
     totalLeft: dailyLeft + billing.packCredits,
-    resetsAt: DateTime.fromJSDate(now, { zone: tz }).plus({ days: 1 }).startOf("day").toUTC().toISO()!,
+    resetsAt: nextReset(tz, now),
     maxPhotos: p.maxPhotos,
     activity: p.activity,
+    proIntro: plan === "PRO" && Boolean(billing.proSince) && (!billing.proIntroAt || billing.proIntroAt < billing.proSince!),
+    // They had Pro (a start is on record, or an end date from before starts were kept) and now they don't; the goodbye shows once per period.
+    proEnded: plan === "FREE" && Boolean(billing.proSince ?? billing.proUntil) && (!billing.proOutroAt || billing.proOutroAt < (billing.proSince ?? billing.proUntil)!),
   };
 }
 
@@ -47,7 +66,7 @@ function statusOf(billing: { proUntil: Date | null; packCredits: number }, used:
 const ensureBilling = async (userId: string) => (await db.billing.findUnique({ where: { userId } })) ?? db.billing.upsert({ where: { userId }, update: {}, create: { userId } });
 
 export async function billingStatus(userId: string, tz: string, now = new Date()): Promise<BillingStatus> {
-  const [billing, usage, set] = await Promise.all([ensureBilling(userId), db.creditUsage.findUnique({ where: { userId_day: { userId, day: dayOf(tz, now) } } }), getSettings()]);
+  const [billing, usage, set] = await Promise.all([ensureBilling(userId), db.creditUsage.findUnique({ where: { userId_day: { userId, day: windowOf(tz, now) } } }), getSettings()]);
   return statusOf(billing, usage?.used ?? 0, tz, now, set);
 }
 
@@ -56,7 +75,7 @@ export async function billingStatus(userId: string, tz: string, now = new Date()
  * nothing and says why.
  */
 export async function consumeCredits(userId: string, tz: string, cost: number, now = new Date()): Promise<{ ok: true; charge: Charge; status: BillingStatus } | { ok: false; status: BillingStatus }> {
-  const day = dayOf(tz, now);
+  const day = windowOf(tz, now);
   const set = await getSettings();
   return db.$transaction(async (tx) => {
     const billing = await tx.billing.upsert({ where: { userId }, update: {}, create: { userId } });
@@ -89,10 +108,21 @@ export async function grantPro(userId: string, days: number, o: { source: string
   const from = b.proUntil && b.proUntil > now ? b.proUntil : now;
   const proUntil = new Date(from.getTime() + days * 86_400_000);
   await db.$transaction([
-    db.billing.update({ where: { userId }, data: { proUntil } }),
+    // A new Pro period (not a renewal of a running one) is what earns the welcome intro.
+    db.billing.update({ where: { userId }, data: { proUntil, ...(from === now ? { proSince: now } : {}) } }),
     db.billingEvent.create({ data: { userId, kind: o.amountUsd ? "pro_month" : "gift", amountUsd: o.amountUsd ?? 0, days, source: o.source } }),
   ]);
   return proUntil;
+}
+
+/** The welcome intro was shown. */
+export async function markProIntroSeen(userId: string, now = new Date()) {
+  await db.billing.upsert({ where: { userId }, update: { proIntroAt: now }, create: { userId, proIntroAt: now } });
+}
+
+/** The goodbye was shown. */
+export async function markProOutroSeen(userId: string, now = new Date()) {
+  await db.billing.upsert({ where: { userId }, update: { proOutroAt: now }, create: { userId, proOutroAt: now } });
 }
 
 export async function addCredits(userId: string, credits: number, o: { source: string; amountUsd?: number }) {

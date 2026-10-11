@@ -6,12 +6,14 @@ import { markStyle, useAssistantName } from "@/lib/assistant-name";
 import { useChat } from "@ai-sdk/react";
 import { useRouter } from "next/navigation";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
-import { ArrowDown, ArrowUp, Camera, ImagePlus, Mic, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, ImagePlus, Mic, Square, Video, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ToolPart } from "./tool-part";
 import { TypedMarkdown } from "./typed-markdown";
 import { MAX_PHOTOS, edgeFor, shrinkImage, uploadImage } from "./images";
+import { audioPieces, isVideo, mmss, readVideoFrames, transcribePieces } from "./video";
 import { ModeChips, type PickedMode } from "./mode-chips";
+import { ModelPicker, useChatModel } from "./model-picker";
 import { MessageActions, QuickReplies, quickRepliesFor } from "./message-actions";
 import { speakable } from "@/lib/speech";
 import { refreshChats } from "./chat-list";
@@ -43,7 +45,7 @@ const dayLabel = (iso: string, today: Date, loc: string, t: (s: string) => strin
 };
 const textOfMessage = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim();
 
-type Attachment = { key: string; preview: string; mediaType: string; url?: string; failed?: boolean };
+type Attachment = { key: string; preview: string; mediaType: string; url?: string; failed?: boolean; /** a frame of the attached video: its time, and the video's length (seconds) */ at?: number; of?: number };
 const uploadId = (url: string) => /\/api\/uploads\/([a-f0-9]{24})$/.exec(url)?.[1];
 
 /** Type "/" to pick a ready-made start — no tokens, no waiting. */
@@ -90,7 +92,7 @@ function errorText(error: Error | undefined, t: (s: string) => string) {
   const m = error?.message ?? "";
   if (m.includes("AI_NOT_CONFIGURED")) return t("الذكاء الاصطناعي مش مفعّل لسا: لازم تحط AI_API_KEY بملف .env.");
   if (m.includes("SUSPENDED")) return t("حسابك موقوف حالياً. تواصل مع الدعم.");
-  if (m.includes("MAINTENANCE")) return (/"message":"([^"]+)"/.exec(m)?.[1] ?? t("NOVA بالصيانة هلق، برجع بعد شوي."));
+  if (m.includes("MAINTENANCE")) return (/"message":"([^"]+)"/.exec(m)?.[1] ?? t("Oplex بالصيانة هلق، برجع بعد شوي."));
   if (m.includes("RATE_LIMITED")) return t("بعتت رسائل كثير بسرعة. استنى دقيقة.");
   return t("صار خطأ. جرّب مرة ثانية.");
 }
@@ -104,7 +106,7 @@ export function Chat({
   userName,
 }: {
   userName?: string;
-  initialPrompt?: string; // from the dashboard's "ask NOVA" box (/chat?q=…)
+  initialPrompt?: string; // from the dashboard's "ask Oplex" box (/chat?q=…)
   loadedAt: string; // server time when initialMessages were read
   conversationId: string;
   initialMessages: UIMessage[];
@@ -119,6 +121,9 @@ export function Chat({
   const [photos, setPhotos] = useState<Attachment[]>([]);
   const [reading, setReading] = useState<{ done?: number; total?: number; label?: string; wait?: boolean } | null>(null); // "reading photo 3/20" / "solving…"
   const [zoom, setZoom] = useState<string | null>(null); // full-screen photo
+  const [videoBusy, setVideoBusy] = useState(false); // frames are being taken from a video / its sound is being turned into text
+  const [speech, setSpeech] = useState(""); // what was said in the attached video
+  const [note, setNote] = useState<string | null>(null); // a short line above the photos (why a video was refused…)
   const galleryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -141,6 +146,7 @@ export function Chat({
 
   const router = useRouter();
   const credits = useBilling();
+  const chatModel = useChatModel();
   const [mode, setMode] = useState<PickedMode | null>(null); // how the NEXT message should be answered (picked with a pill)
   const pickMode = setMode;
   const site = useSiteNotice();
@@ -173,7 +179,7 @@ export function Chat({
         const last = messages[messages.length - 1];
         const text = last.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
         const imageIds = last.parts.flatMap((p) => (p.type === "file" ? [uploadId(p.url) ?? []] : [])).flat();
-        return { body: { text, conversationId, ...(imageIds.length ? { imageIds } : {}), ...(extra?.editLast ? { editLast: true } : {}), ...(extra?.mode ? { mode: extra.mode } : {}) } };
+        return { body: { text, conversationId, ...(imageIds.length ? { imageIds } : {}), ...(extra?.editLast ? { editLast: true } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.model ? { model: extra.model } : {}), ...(extra?.frames ? { frames: extra.frames } : {}), ...(extra?.transcript ? { transcript: extra.transcript } : {}) } };
       },
     }),
   });
@@ -297,11 +303,53 @@ export function Chat({
     return () => window.removeEventListener("keydown", onKey);
   }, [stop]);
 
-  const uploading = photos.some((a) => !a.url && !a.failed);
+  const uploading = videoBusy || photos.some((a) => !a.url && !a.failed);
   const ready = photos.filter((a) => a.url);
 
   /** Shrink + upload each photo (a few at a time); the thumbnail shows instantly. */
-  const addPhotos = async (files: File[]) => {
+  const flash = (text: string) => {
+    setNote(text);
+    setTimeout(() => setNote((cur) => (cur === text ? null : cur)), 6000);
+  };
+
+  /** A video becomes a few frames (sent like photos) and, if it has sound, the text of what is said. Nothing of the video itself is uploaded. */
+  const addVideo = async (file: File) => {
+    if (photos.some((a) => a.at !== undefined) || videoBusy) return flash(tx("ضيف فيديو واحد بكل رسالة."));
+    const room = Math.min(MAX_PHOTOS, credits?.status.maxPhotos ?? 3) - photos.length;
+    if (room < 1) return flash(tx("ما في مكان للقطات الفيديو: احذف صور، أو رقّي لـ Pro عشان صور أكثر بالرسالة."));
+    setVideoBusy(true);
+    try {
+      const { frames, duration } = await readVideoFrames(file, room);
+      const added = frames.map((f) => ({ key: crypto.randomUUID(), preview: URL.createObjectURL(f.blob), mediaType: "image/jpeg", at: f.at, of: duration, blob: f.blob }));
+      setPhotos((cur) => [...cur, ...added.map((a) => ({ key: a.key, preview: a.preview, mediaType: a.mediaType, at: a.at, of: a.of }))]);
+      const sound = audioPieces(file, duration)
+        .then((p) => (p ? transcribePieces(p) : ""))
+        .then(setSpeech)
+        .catch(() => undefined);
+      let next = 0;
+      const worker = async () => {
+        while (next < added.length) {
+          const a = added[next++];
+          try {
+            const up = await uploadImage(a.blob);
+            setPhotos((cur) => cur.map((x) => (x.key === a.key ? { ...x, url: up.url, mediaType: up.mediaType } : x)));
+          } catch {
+            setPhotos((cur) => cur.map((x) => (x.key === a.key ? { ...x, failed: true } : x)));
+          }
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), sound]);
+    } catch {
+      flash(tx("ما قدرت أفتح هالفيديو — الصيغة ممكن ما تكون مدعومة بمتصفحك. جرّب mp4."));
+    } finally {
+      setVideoBusy(false);
+    }
+  };
+
+  const addPhotos = async (all: File[]) => {
+    const video = all.find(isVideo);
+    if (video) void addVideo(video);
+    const files = all.filter((f) => !isVideo(f));
     const room = MAX_PHOTOS - photos.length;
     const picked = files.filter((f) => f.type.startsWith("image/")).slice(0, Math.max(0, room));
     if (!picked.length) return;
@@ -322,7 +370,11 @@ export function Chat({
     };
     await Promise.all([worker(), worker(), worker()]);
   };
-  const removePhoto = (key: string) => setPhotos((cur) => cur.filter((x) => x.key !== key));
+  const removePhoto = (key: string) => {
+    const next = photos.filter((x) => x.key !== key);
+    setPhotos(next);
+    if (!next.some((x) => x.at !== undefined)) setSpeech(""); // no frames left → the words of that video are not needed either
+  };
 
   const draftKey = `nova:draft:${conversationId}`;
   const saveDraft = (v: string) => {
@@ -353,8 +405,10 @@ export function Chat({
     const t = text.trim();
     if ((!t && !ready.length) || busy || uploading || exhausted || paused) return;
     const files = ready.map((a) => ({ type: "file" as const, mediaType: a.mediaType, url: a.url! }));
+    const frames = ready.flatMap((a) => (a.at !== undefined && a.url ? [{ id: uploadId(a.url)!, at: Math.round(a.at * 10) / 10, of: Math.round((a.of ?? a.at) * 10) / 10 }] : []));
     const msg = { text: t || (files.length === 1 ? tx("اشرحلي شو بهالصورة") : tx("اشرحلي شو بهالصور")), metadata: nowMeta(), ...(files.length ? { files } : {}) };
-    const sendOpts = mode ? { body: { mode } } : undefined;
+    const useModel = chatModel === "pro" && credits?.status.plan === "PRO" ? "pro" : undefined; // Oplex Pro is for subscribers
+    const sendOpts = mode || frames.length || useModel ? { body: { ...(mode ? { mode } : {}), ...(useModel ? { model: useModel } : {}), ...(frames.length ? { frames, ...(speech.trim() ? { transcript: speech.trim().slice(0, 6000) } : {}) } : {}) } } : undefined;
     // "وين أنا؟" → get a fresh GPS fix first (max ~6 s) so the answer is the real, current place.
     if (WHERE_AM_I.test(t)) void Promise.race([sendLocationNow(0, 6000), new Promise((r) => setTimeout(r, 6500))]).then(() => sendMessage(msg, sendOpts));
     else sendMessage(msg, sendOpts);
@@ -362,6 +416,7 @@ export function Chat({
     pickMode(null);
     saveDraft("");
     setPhotos([]);
+    setSpeech("");
     stick.current = true;
     inputRef.current?.focus();
   };
@@ -656,7 +711,7 @@ export function Chat({
         </div>
       )}
       <form onSubmit={onSubmit} className="px-6 pb-4 pt-1 md:px-10 md:pb-7">
-        <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <input ref={galleryRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
         {paused && site?.maintenance ? <MaintenanceLock message={site.maintenance.message} until={site.maintenance.until} /> : exhausted && credits && <CreditsLock status={credits.status} />}
         <div className={`nova-composer mx-auto max-w-2xl ${exhausted || paused ? "hidden" : ""}`}>
@@ -680,6 +735,12 @@ export function Chat({
 
           <ModeChips value={mode} onChange={pickMode} />
 
+          {(note || (videoBusy && !photos.some((a) => a.at !== undefined))) && (
+            <p role="status" className="flex items-center gap-2 px-5 pt-3.5 text-xs text-muted">
+              {videoBusy && !note && <span className="nova-orb size-1 rounded-full bg-accent" aria-hidden />}
+              {note ?? tx("عم أجهّز الفيديو…")}
+            </p>
+          )}
           {photos.length > 0 && (
             <div className="nova-scroll flex gap-2 overflow-x-auto px-4 pb-1 pt-3.5" aria-label={tx("الصور المرفقة")}>
               {photos.map((a, i) => (
@@ -687,6 +748,11 @@ export function Chat({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={a.preview} alt={tx("صورة {v1}", { v1: i + 1 })} className={`size-14 rounded-lg border border-line object-cover ${a.url ? "" : a.failed ? "opacity-30" : "animate-pulse opacity-60"}`} />
                   {a.failed && <span className="absolute inset-0 grid place-items-center text-xs text-danger">{tx("فشل")}</span>}
+                  {a.at !== undefined && (
+                    <span dir="ltr" className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 rounded-b-lg bg-black/55 py-px text-[9.5px] text-white/90">
+                      <Video className="size-2.5" aria-hidden /> {mmss(a.at)}
+                    </span>
+                  )}
                   <button type="button" onClick={() => removePhoto(a.key)} aria-label={tx("إزالة الصورة")} className="absolute -end-1.5 -top-1.5 grid size-[18px] place-items-center rounded-full bg-foreground text-background">
                     <X className="size-3" aria-hidden />
                   </button>
@@ -713,19 +779,20 @@ export function Chat({
             }}
             rows={1}
             maxLength={2000}
-            placeholder={mode === "deep" ? tx("اسأل سؤال صعب، بفكّر فيه بعمق…") : mode === "live" ? tx("شو بدك أدوّر عليه بالنت؟") : mode === "lesson" ? tx("شو الموضوع اللي بدك أشرحه؟") : mode === "exam" ? tx("بأي مادة وموضوع بدك الامتحان؟") : photos.length ? tx("شو بدك أسأل عن الصور؟ (أو ابعت وبشرحلك)") : tx("اكتب لـ {bot}… (اكتب / للأوامر السريعة)", { bot })}
+            placeholder={mode === "deep" ? tx("اسأل سؤال صعب، بفكّر فيه بعمق…") : mode === "live" ? tx("شو بدك أدوّر عليه بالنت؟") : mode === "lesson" ? tx("شو الموضوع اللي بدك أشرحه؟") : mode === "exam" ? tx("بأي مادة وموضوع بدك الامتحان؟") : photos.some((a) => a.at !== undefined) ? tx("شو بدك أسأل عن الفيديو؟ (أو ابعت وبحكيلك شو فيه)") : photos.length ? tx("شو بدك أسأل عن الصور؟ (أو ابعت وبشرحلك)") : tx("اكتب لـ {bot}… (اكتب / للأوامر السريعة)", { bot })}
             aria-label={tx("رسالتك لـ {bot}", { bot })}
             className="block max-h-48 min-h-[3.1rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15.5px] font-light leading-7 outline-none placeholder:text-faint [field-sizing:content]"
           />
 
           <div className="flex items-center justify-between px-2.5 pb-2.5 pt-0.5">
             <div className="flex items-center">
-              <button type="button" onClick={() => galleryRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("إرفاق صور (حتى 20)")} title={tx("إرفاق صور (حتى 20)")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
+              <button type="button" onClick={() => galleryRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("إرفاق صور أو فيديو (حتى 20)")} title={tx("إرفاق صور أو فيديو (حتى 20)")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
                 <ImagePlus className="size-[18px]" strokeWidth={1.5} aria-hidden />
               </button>
               <button type="button" onClick={() => cameraRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("تصوير بالكاميرا")} title={tx("تصوير بالكاميرا")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
                 <Camera className="size-[18px]" strokeWidth={1.5} aria-hidden />
               </button>
+              <ModelPicker isPro={credits?.status.plan === "PRO"} disabled={busy} />
               {canDictate && (
                 <button
                   type="button"
@@ -749,7 +816,7 @@ export function Chat({
                   type="submit"
                   disabled={(!input.trim() && !ready.length) || uploading}
                   aria-label={tx("إرسال")}
-                  className="grid size-9 place-items-center rounded-full bg-foreground text-background shadow-[0_0_0_0_rgb(165_151_255/0)] transition-all duration-300 hover:shadow-[0_0_22px_0_rgb(165_151_255/0.45)] disabled:bg-foreground/10 disabled:text-faint disabled:shadow-none"
+                  className="grid size-9 place-items-center rounded-full bg-foreground text-background shadow-[0_0_0_0_rgb(91_124_255/0)] transition-all duration-300 hover:shadow-[0_0_22px_0_rgb(91_124_255/0.45)] disabled:bg-foreground/10 disabled:text-faint disabled:shadow-none"
                 >
                   <ArrowUp className="size-[17px]" strokeWidth={2.1} aria-hidden />
                 </button>

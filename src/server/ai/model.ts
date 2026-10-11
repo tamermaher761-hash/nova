@@ -150,6 +150,16 @@ export function getVisionModel() {
 }
 
 /**
+ * Speech → text for the sound of a video. Groq and OpenAI have a Whisper model; Google / Anthropic don't (then the video is seen, not heard).
+ */
+export function getTranscribeModel() {
+  if (!env.AI_API_KEY) throw new AiNotConfiguredError();
+  if (env.AI_PROVIDER === "groq") return createGroq({ apiKey: env.AI_API_KEY }).transcription(env.AI_TRANSCRIBE_MODEL ?? "whisper-large-v3-turbo");
+  if (env.AI_PROVIDER === "openai") return createOpenAI({ apiKey: env.AI_API_KEY }).transcription(env.AI_TRANSCRIBE_MODEL ?? "whisper-1");
+  return null;
+}
+
+/**
  * Background learning (memories, style, summaries) runs on a small, separate model so it
  * never eats the main chat model's per-minute budget.
  */

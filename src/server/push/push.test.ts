@@ -43,7 +43,7 @@ describe("web push", () => {
     await push.saveSubscription(u.id, { endpoint: `${base}/phone`, keys: browserKeys() });
     await push.saveSubscription(u.id, { endpoint: `${base}/gone`, keys: browserKeys() });
 
-    const r = await push.sendPush(u.id, { title: "NOVA", body: "موعد الدكتور بعد ساعة", url: "/chat" });
+    const r = await push.sendPush(u.id, { title: "Oplex", body: "موعد الدكتور بعد ساعة", url: "/chat" });
     assert.deepEqual(r, { sent: 1, failed: 1 });
     const phone = hits.find((h) => h.path === "/phone")!;
     assert.match(phone.auth, /^vapid t=.+, k=/);

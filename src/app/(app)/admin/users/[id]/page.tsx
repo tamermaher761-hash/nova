@@ -62,8 +62,8 @@ async function Content({ params }: { params: PageProps<"/admin/users/[id]">["par
         <Fact label="رصيد مشترى" value={n0(d.packCredits)} />
         <Fact label="طلبات للذكاء (30 يوم)" value={n0(d.tokens30d.requests)} />
         <Fact label="توكنات (30 يوم)" value={n0(d.tokens30d.total)} />
-        <Fact label="رصيد اليوم الأعلى" value={n0(d.dailyLimit)} />
-        <Fact label="استهلاك آخر يوم" value={d.days[0] ? `${n0(d.days[0].used)} (${d.days[0].day})` : "—"} />
+        <Fact label="الرصيد الأعلى للفترة" value={n0(d.dailyLimit)} />
+        <Fact label="استهلاك آخر فترة" value={d.days[0] ? `${n0(d.days[0].used)} (${d.days[0].day})` : "—"} />
       </section>
 
       <section className="nova-panel mt-8 p-6" aria-label="تحكّم">

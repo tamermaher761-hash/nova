@@ -1,4 +1,4 @@
-# NOVA — Proactive Personal AI Assistant
+# Oplex — Proactive Personal AI Assistant
 
 مساعد شخصي يفهم كلامك، ينظّم أحداثك ومهامك، ويتابع معك من تلقاء نفسه.
 
@@ -45,5 +45,5 @@ npm run dev                   # http://localhost:3000  →  /api/health
 - [x] 2.2 Calendar (day/week/month, time grid, overlaps, now-line) — drag & drop later
 - [x] 2.3 Goals (milestones → tasks, progress ring, AI coaching) + self-checking agent + smooth UI
 - [x] 3.1 PWA (installable, icons, shortcuts) + Web Push (VAPID, service worker, per-device subscriptions, test button)
-- [x] 4.0 NOVA as a general AI companion: answers anything (Markdown, code, tables), personality & emotional intelligence, live web search (Groq gpt-oss), weather, opt-in location, auto-memory, writing-style learning, rolling long-term summary, search across all past chats
+- [x] 4.0 Oplex as a general AI companion: answers anything (Markdown, code, tables), personality & emotional intelligence, live web search (Groq gpt-oss), weather, opt-in location, auto-memory, writing-style learning, rolling long-term summary, search across all past chats
 - [ ] 3.2 Weekly review + recurring events/tasks

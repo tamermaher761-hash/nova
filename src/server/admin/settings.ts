@@ -20,6 +20,8 @@ export type RuntimeSettings = {
   maintenanceUntil: string;
   /** A line shown at the top of the app for everyone. Empty = none. */
   announcement: string;
+  /** Oplex may open the links people send it (and check them for scams). */
+  linkCheck: boolean;
 };
 
 export const SETTING_DEFAULTS: RuntimeSettings = {
@@ -29,9 +31,10 @@ export const SETTING_DEFAULTS: RuntimeSettings = {
   proMaxPhotos: PLANS.PRO.maxPhotos,
   guestMessages: 4,
   maintenance: false,
-  maintenanceMessage: "NOVA بالصيانة هلق، برجع بعد شوي.",
+  maintenanceMessage: "Oplex بالصيانة هلق، برجع بعد شوي.",
   maintenanceUntil: "",
   announcement: "",
+  linkCheck: true,
 };
 
 const NUMBERS = { freeDailyCredits: [0, 100_000], proDailyCredits: [0, 100_000], freeMaxPhotos: [0, 20], proMaxPhotos: [0, 20], guestMessages: [0, 50] } as const;
@@ -49,6 +52,7 @@ function parse(rows: { key: string; value: string }[]): RuntimeSettings {
     } else if (r.key === "maintenance") out.maintenance = r.value === "true";
     else if (r.key === "maintenanceMessage" && r.value.trim()) out.maintenanceMessage = r.value.slice(0, 200);
     else if (r.key === "maintenanceUntil") out.maintenanceUntil = Number.isNaN(Date.parse(r.value)) ? "" : new Date(r.value).toISOString();
+    else if (r.key === "linkCheck") out.linkCheck = r.value !== "false";
     else if (r.key === "announcement") out.announcement = r.value.slice(0, 200);
   }
   return out;

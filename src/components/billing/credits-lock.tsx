@@ -40,7 +40,7 @@ export function CreditsLock({ status }: { status: BillingStatus }) {
           <Zap className="size-[22px] text-accent/80" strokeWidth={1.5} />
         </div>
         <div className="min-w-0 flex-1 basis-56">
-          <p className="text-[17px]">{tx("خلص رصيدك لليوم.")}</p>
+          <p className="text-[17px]">{tx("خلص رصيدك حالياً.")}</p>
           <p className="mt-1 text-[13.5px] font-light leading-relaxed text-muted">
             {tx("بيرجع بعد")} <span className="tabular-nums text-foreground">{leftText(status.resetsAt, now)}</span>.{status.plan === "FREE" ? tx("أو كمّل هلق بـ Pro أو برصيد إضافي.") : tx("أو اشتري رصيد إضافي لتكمّل هلق.")}
           </p>

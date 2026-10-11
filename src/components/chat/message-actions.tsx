@@ -58,7 +58,7 @@ export function MessageActions({
   );
 }
 
-/** Follow-up taps under NOVA's last answer — plain text, one tap sends it. */
+/** Follow-up taps under Oplex's last answer — plain text, one tap sends it. */
 export function QuickReplies({ items, onPick }: { items: string[]; onPick: (t: string) => void }) {
   if (!items.length) return null;
   return (

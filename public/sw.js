@@ -1,4 +1,4 @@
-/* NOVA service worker — push notifications + opening the right screen. No caching (keeps dev & deploys simple). */
+/* Oplex service worker — push notifications + opening the right screen. No caching (keeps dev & deploys simple). */
 self.addEventListener("install", () => self.skipWaiting());
 // Browsers want a fetch handler before they offer «Install app». It does nothing: requests go to the network as usual.
 self.addEventListener("fetch", () => {});
@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
       // Tell open tabs to refresh their inbox right away.
       const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       tabs.forEach((c) => c.postMessage({ type: "nova:push" }));
-      await self.registration.showNotification(d.title || "NOVA", {
+      await self.registration.showNotification(d.title || "Oplex", {
         body: d.body || "",
         icon: "/icons/icon-192.png",
         badge: "/icons/badge-96.png",

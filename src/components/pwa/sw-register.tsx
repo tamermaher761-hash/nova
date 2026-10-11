@@ -16,7 +16,7 @@ export function ServiceWorkerRegister() {
   return null;
 }
 
-/** True when this browser already receives NOVA push notifications. */
+/** True when this browser already receives Oplex push notifications. */
 export async function hasPushSubscription() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
   const reg = await navigator.serviceWorker.getRegistration();

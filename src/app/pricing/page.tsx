@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { Check, Globe, ImageIcon, MessageCircle, Minus, Sparkles, Zap, BrainCircuit, ShieldCheck, Infinity as InfinityIcon, Hourglass } from "lucide-react";
 import { SiteHeader } from "@/components/site/site-header";
@@ -7,6 +8,7 @@ import { PayButton } from "@/components/billing/pay-button";
 import { getSettings } from "@/server/admin/settings";
 import { CATALOG, PHOTO_CREDITS, PLANS } from "@/server/billing/plans";
 import { getT } from "@/lib/i18n/server";
+import { OplexCredit } from "@/components/brand/oplex";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -15,7 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-export default async function PricingPage() {
+export default function PricingPage() {
+  return (<Suspense fallback={<div className="min-h-screen" />}><PricingContent /></Suspense>);
+}
+
+async function PricingContent() {
   await connection(); // the limits come from the database (they can change while the app runs) and the language from the visitor
   const t = await getT();
   const s = await getSettings();
@@ -26,10 +32,11 @@ export default async function PricingPage() {
 
   const features: { text: string; free: boolean | string; pro: boolean | string }[] = [
     { text: t("محادثة بدون حدّ للمواضيع"), free: true, pro: true },
-    { text: t("رصيد يومي"), free: t("{n} رصيد", { n: freeCredits }), pro: t("{n} رصيد", { n: proCredits }) },
+    { text: t("رصيد كل 4 ساعات"), free: t("{n} رصيد", { n: freeCredits }), pro: t("{n} رصيد", { n: proCredits }) },
     { text: t("المواعيد والمهام والتذكيرات والأهداف"), free: true, pro: true },
     { text: t("الذاكرة والمحادثات المحفوظة"), free: true, pro: true },
     { text: t("صور بالرسالة الواحدة"), free: t("حتى {n}", { n: s.freeMaxPhotos }), pro: t("حتى {n}", { n: s.proMaxPhotos }) },
+    { text: t("Oplex Pro (تفكير أعمق)"), free: false, pro: true },
     { text: t("تتبّع الخطوات والحركة"), free: false, pro: true },
     { text: t("الرد بوقت الذروة"), free: t("عادي"), pro: t("أولوية") },
   ];
@@ -42,9 +49,9 @@ export default async function PricingPage() {
   ];
 
   const faq = [
-    { q: t("شو يعني «رصيد»؟"), a: t("تقريباً رسالة وحدة. الرسائل الخفيفة بتاخد رصيد، والصور والمسائل الطويلة بتاخد أكتر لأنها بتكلّف أكتر. الرصيد اليومي بيرجع كل يوم لحاله.") },
-    { q: t("شو اللي بيصير لما يخلص رصيدي؟"), a: t("بتستنى لباكر (بيرجع الرصيد اليومي)، أو بتشتري حزمة رصيد بتكمّل فيها فوراً، أو بتفعّل Pro. ما في شي بينحذف.") },
-    { q: t("هل رصيد الحزم بينتهي؟"), a: t("لا. حزم الرصيد ما بتنتهي ولا بتتصفّر، وبتنصرف بعد رصيد اليوم.") },
+    { q: t("شو يعني «رصيد»؟"), a: t("تقريباً رسالة وحدة. الرسائل الخفيفة بتاخد رصيد، والصور والمسائل الطويلة بتاخد أكتر لأنها بتكلّف أكتر. الرصيد بيرجع كل 4 ساعات لحاله.") },
+    { q: t("شو اللي بيصير لما يخلص رصيدي؟"), a: t("بتستنى كم ساعة (بيرجع الرصيد كل 4 ساعات)، أو بتشتري حزمة رصيد بتكمّل فيها فوراً، أو بتفعّل Pro. ما في شي بينحذف.") },
+    { q: t("هل رصيد الحزم بينتهي؟"), a: t("لا. حزم الرصيد ما بتنتهي ولا بتتصفّر، وبتنصرف بعد رصيدك العادي.") },
     { q: t("كيف بدفع؟"), a: t("بتدفع من صفحة الدفع الخاصة فينا، وبعدين بتكتب رقم الفاتورة وبتحط صورتها هون. بنراجعها وبنفعّل حسابك، عادةً خلال ساعات.") },
     { q: t("بقدر ألغي Pro؟"), a: t("Pro لشهر واحد بدون تجديد تلقائي: ما في شي بيسحب منك. بتجدّد لما بدك.") },
   ];
@@ -73,7 +80,7 @@ export default async function PricingPage() {
           <h1 className="text-4xl font-light leading-[1.15] tracking-tight md:text-6xl">
             {t("ابدأ مجاناً.")} <span className="bg-gradient-to-l from-accent to-foreground/70 bg-clip-text text-transparent">{t("ادفع لما تحتاج أكتر.")}</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-xl text-[16px] font-light leading-relaxed text-muted">{t("بدون التزام وبدون تجديد تلقائي. كل شي بنفس الجودة، والفرق بس بكم رسالة وصورة بتبعت باليوم.")}</p>
+          <p className="mx-auto mt-5 max-w-xl text-[16px] font-light leading-relaxed text-muted">{t("بدون التزام وبدون تجديد تلقائي. كل شي بنفس الجودة، والفرق بس بكم رسالة وصورة بتبعت كل 4 ساعات.")}</p>
           <ul className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] font-light text-muted">
             <li className="flex items-center gap-2"><ShieldCheck className="size-[15px] text-accent" strokeWidth={1.6} aria-hidden /> {t("بدون بطاقة للبدء")}</li>
             <li className="flex items-center gap-2"><Hourglass className="size-[15px] text-accent" strokeWidth={1.6} aria-hidden /> {t("بدون تجديد تلقائي")}</li>
@@ -88,10 +95,10 @@ export default async function PricingPage() {
               <span className="text-6xl font-extralight tabular-nums">$0</span>
               <span className="text-sm font-light text-faint">{t("للأبد")}</span>
             </p>
-            <p className="mt-3 text-[14.5px] font-light leading-relaxed text-muted">{t("كل المميزات الأساسية، بحدّ يومي مريح للاستعمال العادي.")}</p>
+            <p className="mt-3 text-[14.5px] font-light leading-relaxed text-muted">{t("كل المميزات الأساسية، بحدّ كل 4 ساعات مريح للاستعمال العادي.")}</p>
             <div className="mt-6">
               <div className="flex items-baseline justify-between text-[12.5px] font-light text-faint">
-                <span>{t("رصيد اليوم")}</span>
+                <span>{t("رصيد هالفترة")}</span>
                 <span className="tabular-nums text-muted">{freeCredits}</span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
@@ -99,7 +106,7 @@ export default async function PricingPage() {
               </div>
             </div>
             <ul className="mt-7 flex flex-col gap-3.5 text-[14.5px] font-light">
-              {bullet(t("{n} رصيد كل يوم", { n: freeCredits }))}
+              {bullet(t("{n} رصيد كل 4 ساعات", { n: freeCredits }))}
               {bullet(t("حتى {n} صور بالرسالة", { n: s.freeMaxPhotos }))}
               {bullet(t("مواعيد ومهام وتذكيرات وذاكرة"))}
             </ul>
@@ -111,7 +118,7 @@ export default async function PricingPage() {
           </article>
 
           <div className="nova-lock nova-rise rounded-[1.75rem] p-px" style={{ animationDelay: "90ms" }}>
-            <article className="nova-lift relative flex h-full flex-col overflow-hidden rounded-[calc(1.75rem-1px)] bg-background p-7 shadow-[0_30px_90px_rgb(165_151_255/0.12)] md:p-9">
+            <article className="nova-lift relative flex h-full flex-col overflow-hidden rounded-[calc(1.75rem-1px)] bg-background p-7 shadow-[0_30px_90px_rgb(91_124_255/0.12)] md:p-9">
               <div aria-hidden className="pointer-events-none absolute -top-24 start-1/2 h-52 w-96 -translate-x-1/2 rounded-full bg-accent/25 blur-3xl" />
               <div className="relative flex items-center justify-between">
                 <p className="flex items-center gap-2 text-[13px] font-medium tracking-wide text-accent">
@@ -125,10 +132,10 @@ export default async function PricingPage() {
                 <span className="text-6xl font-extralight tabular-nums">{usd(PRO.priceUsd)}</span>
                 <span className="text-sm font-light text-faint">{t("/ شهر")}</span>
               </p>
-              <p className="relative mt-3 text-[14.5px] font-light leading-relaxed text-muted">{t("لمين بيستعمل NOVA كل يوم: رصيد كبير، صور أكتر، وتتبّع الحركة.")}</p>
+              <p className="relative mt-3 text-[14.5px] font-light leading-relaxed text-muted">{t("لمين بيستعمل Oplex كل يوم: رصيد كبير، صور أكتر، وتتبّع الحركة.")}</p>
               <div className="relative mt-6">
                 <div className="flex items-baseline justify-between text-[12.5px] font-light text-faint">
-                  <span>{t("رصيد اليوم")}</span>
+                  <span>{t("رصيد هالفترة")}</span>
                   <span className="tabular-nums text-accent">{proCredits}</span>
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
@@ -136,7 +143,7 @@ export default async function PricingPage() {
                 </div>
               </div>
               <ul className="relative mt-7 flex flex-col gap-3.5 text-[14.5px] font-light">
-                {bullet(t("{n} رصيد كل يوم ({x}× المجاني)", { n: proCredits, x: times }), true)}
+                {bullet(t("{n} رصيد كل 4 ساعات ({x}× المجاني)", { n: proCredits, x: times }), true)}
                 {bullet(t("حتى {n} صورة بالرسالة", { n: s.proMaxPhotos }), true)}
                 {bullet(t("تتبّع الخطوات والحركة بالخلفية"), true)}
                 {bullet(t("أولوية بالردود"), true)}
@@ -170,7 +177,7 @@ export default async function PricingPage() {
 
         <section className="mt-24" aria-labelledby="packs">
           <h2 id="packs" className="text-2xl font-light">{t("خلص رصيدك؟ اشتري حزمة.")}</h2>
-          <p className="mt-2 text-[14.5px] font-light text-muted">{t("رصيد إضافي ما بيتصفّر ولا بينتهي، بينصرف بعد رصيد اليوم.")}</p>
+          <p className="mt-2 text-[14.5px] font-light text-muted">{t("رصيد إضافي ما بيتصفّر ولا بينتهي، بينصرف بعد رصيدك العادي.")}</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {packs.map((p) => (
               <div key={p.k} className={`nova-panel nova-lift relative flex items-center justify-between gap-4 p-6 ${p.k === bestPack.k ? "border-accent/30" : ""}`}>
@@ -221,12 +228,15 @@ export default async function PricingPage() {
         </section>
 
         <section className="nova-panel nova-glow relative mt-24 overflow-hidden px-6 py-12 text-center md:py-16">
-          <h2 className="text-3xl font-light tracking-tight md:text-4xl">{t("جرّب NOVA هلق.")}</h2>
+          <h2 className="text-3xl font-light tracking-tight md:text-4xl">{t("جرّب Oplex هلق.")}</h2>
           <p className="mx-auto mt-3 max-w-md text-[15px] font-light text-muted">{t("ابدأ بالباقة المجانية، وارفع لما تحس إنك محتاج أكتر.")}</p>
           <Link href="/sign-up" className="nova-cta mt-8 inline-flex px-9 py-3.5">
             {t("ابدأ مجاناً")}
           </Link>
         </section>
+        <p className="mt-14 text-center">
+          <OplexCredit />
+        </p>
       </main>
     </div>
   );

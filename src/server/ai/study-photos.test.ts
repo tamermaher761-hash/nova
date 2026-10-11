@@ -239,7 +239,7 @@ describe("regenerate and edit", () => {
     assert.equal(JSON.stringify(rows[0].parts).includes("Worksheet"), true, "the user's message keeps what was read");
   });
 
-  test("edit replaces the user's last message and NOVA's reply to it; earlier messages stay", async () => {
+  test("edit replaces the user's last message and Oplex's reply to it; earlier messages stay", async () => {
     const ctx = await newUser("rg-b@t.com");
     const conversationId = await convId(ctx.userId);
     await drain(await runChatTurn({ ctx, conversationId, text: "مرحبا", model: chatModel("أهلين").model, confirmationMode: "SMART" }));

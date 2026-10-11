@@ -23,7 +23,7 @@ export default async function GoalsPage() {
         title={t("الأشياء الكبيرة.")}
         subtitle={t("مقسومة لخطوات صغيرة، ماشية معك يوم بيوم.")}
         action={
-          <Link href={`/chat?q=${encodeURIComponent(t("بدي أحط هدف جديد"))}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-5 py-2.5 text-sm transition-[border-color,color,box-shadow] duration-300 hover:border-accent hover:text-accent hover:shadow-[0_0_24px_rgb(165_151_255/0.18)]">
+          <Link href={`/chat?q=${encodeURIComponent(t("بدي أحط هدف جديد"))}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-5 py-2.5 text-sm transition-[border-color,color,box-shadow] duration-300 hover:border-accent hover:text-accent hover:shadow-[0_0_24px_rgb(91_124_255/0.18)]">
             <Plus className="size-4" strokeWidth={1.6} aria-hidden />
             {t("هدف جديد")}
           </Link>

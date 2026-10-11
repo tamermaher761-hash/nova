@@ -47,5 +47,5 @@ export function composeFollowUp(fu: WithSource, tz: string, now: Date): string {
     return `📝 لا تنسى اليوم: ${t.title}${due}`;
   }
   if (fu.reminder) return `⏰ ذكّرتني: ${fu.reminder.message}`;
-  return "🔔 تذكير من NOVA";
+  return "🔔 تذكير من Oplex";
 }

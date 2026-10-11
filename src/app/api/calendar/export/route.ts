@@ -10,6 +10,6 @@ export const GET = withUser(async (ctx) => {
     orderBy: { startAt: "asc" },
     take: 2000,
   });
-  const ics = buildIcs(events.map((e) => ({ id: e.id, title: e.title, startAt: e.startAt, endAt: e.endAt, allDay: e.allDay, location: e.location, description: e.description, rrule: e.rrule, status: e.status, timezone: e.timezone })), { name: "NOVA", now });
+  const ics = buildIcs(events.map((e) => ({ id: e.id, title: e.title, startAt: e.startAt, endAt: e.endAt, allDay: e.allDay, location: e.location, description: e.description, rrule: e.rrule, status: e.status, timezone: e.timezone })), { name: "Oplex", now });
   return new Response(ics, { headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="nova-calendar.ics"', "Cache-Control": "no-store" } });
 });

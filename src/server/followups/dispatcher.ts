@@ -195,7 +195,7 @@ export async function processDueFollowUps(now = new Date(), workerId = "worker",
           userId,
           channel: "IN_APP",
           status: "SENT",
-          title: "NOVA",
+          title: "Oplex",
           body: texts.join("\n"),
           url: "/chat",
           proactive: true,
@@ -208,7 +208,7 @@ export async function processDueFollowUps(now = new Date(), workerId = "worker",
     });
     // Phone / desktop push (outside the transaction; delivery failures never block the engine).
     await sendPush(userId, {
-      title: toSend.length > 1 ? `NOVA · ${toSend.length} تذكيرات` : "NOVA",
+      title: toSend.length > 1 ? `Oplex · ${toSend.length} تذكيرات` : "Oplex",
       body: texts.join("\n"),
       url: "/chat",
       tag: `nova-${toSend[0].id}`,
@@ -229,7 +229,7 @@ export async function resolveFollowUp(userId: string, id: string, outcome: strin
   return { ok: true as const };
 }
 
-/** Open questions NOVA is waiting on — injected into the agent's context. */
+/** Open questions Oplex is waiting on — injected into the agent's context. */
 export async function awaitingFollowUps(userId: string) {
   return db.followUp.findMany({
     where: { userId, expectsResponse: true, status: { in: ["SENT", "NO_RESPONSE"] } },

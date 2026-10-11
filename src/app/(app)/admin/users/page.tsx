@@ -44,7 +44,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/users
       <form action="/admin/users" className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-1 basis-64">
           <Search className="pointer-events-none absolute start-4 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden />
-          <input name="q" defaultValue={q} dir="auto" placeholder="إيميل أو اسم أو معرّف" className="h-11 w-full rounded-full border border-line bg-background/40 pe-4 ps-11 text-[14px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(165_151_255/0.08)]" />
+          <input name="q" defaultValue={q} dir="auto" placeholder="إيميل أو اسم أو معرّف" className="h-11 w-full rounded-full border border-line bg-background/40 pe-4 ps-11 text-[14px] font-light outline-none transition-[border-color,box-shadow] focus:border-accent/50 focus:shadow-[0_0_0_4px_rgb(91_124_255/0.08)]" />
         </div>
         {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
         <button type="submit" className="nova-cta h-11 px-6 text-[13.5px]">ابحث</button>
