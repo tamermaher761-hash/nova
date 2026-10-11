@@ -170,7 +170,7 @@ function BottomNavView({ isActive }: { isActive: IsActive }) {
       aria-label={t("التنقل الرئيسي")}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-flow-col auto-cols-fr">
         {NAV_ITEMS.filter((i) => !i.desktopOnly && !i.soon).map(({ href, label, icon: Icon }) => (
           <li key={href}>
             <Link
