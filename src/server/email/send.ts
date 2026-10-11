@@ -1,14 +1,32 @@
 import "server-only";
 
+import nodemailer from "nodemailer";
+
 /**
- * Sending email. One provider, Resend (https://resend.com), over plain HTTPS — no extra package. Without RESEND_API_KEY nothing is sent:
- * in development the message is printed in the server console (so the codes can be read there), and email verification stays OFF
- * (see emailEnabled) — an app that cannot send mail must not lock people out waiting for a code.
+ * Sending email, two ways (the first one configured wins):
+ *  • Resend (https://resend.com) — RESEND_API_KEY; needs your own domain to reach everyone;
+ *  • SMTP — SMTP_USER + SMTP_PASS (+ SMTP_HOST / SMTP_PORT): no domain needed. With a Gmail address it is just the address and an
+ *    "app password" (Google account → Security → 2-Step Verification → App passwords); about 500 mails a day.
+ * With neither, nothing is sent: in development the message is printed in the server console (so the codes can be read there), and
+ * email verification stays OFF (see emailEnabled) — an app that cannot send mail must not lock people out waiting for a code.
  */
 export type Mail = { to: string; subject: string; html: string; text: string };
 
 /** EMAIL_LOG_ONLY=1 prints mail in the server log instead of sending it (a staging / local production run), and counts as «email works». */
-export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY?.trim()) || process.env.EMAIL_LOG_ONLY === "1";
+export type SmtpSettings = { host: string; port: number; secure: boolean; user: string; pass: string };
+/** The SMTP settings from the environment, or null when SMTP_USER / SMTP_PASS aren't both set. Gmail needs only those two. */
+export function smtpSettings(e: Record<string, string | undefined> = process.env): SmtpSettings | null {
+  const user = e.SMTP_USER?.trim();
+  const pass = e.SMTP_PASS?.replace(/\s+/g, ""); // Google shows app passwords in groups of four: «abcd efgh ijkl mnop»
+  if (!user || !pass) return null;
+  const gmail = /@(gmail|googlemail)\.com$/i.test(user);
+  const host = e.SMTP_HOST?.trim() || (gmail ? "smtp.gmail.com" : "");
+  if (!host) return null;
+  const port = Number(e.SMTP_PORT) || 465;
+  return { host, port, secure: port === 465, user, pass };
+}
+
+export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY?.trim()) || smtpSettings() !== null || process.env.EMAIL_LOG_ONLY === "1";
 
 type Sender = (mail: Mail) => Promise<void>;
 let override: Sender | null = null;
@@ -17,20 +35,26 @@ export const setMailer = (fn: Sender | null) => {
   override = fn;
 };
 
-const from = () => process.env.EMAIL_FROM?.trim() || "Oplex <onboarding@resend.dev>";
+const from = (smtp: SmtpSettings | null) => process.env.EMAIL_FROM?.trim() || (smtp ? `Oplex <${smtp.user}>` : "Oplex <onboarding@resend.dev>");
 
 export async function sendEmail(mail: Mail): Promise<void> {
   if (override) return override(mail);
   const key = process.env.RESEND_API_KEY?.trim();
+  const smtp = smtpSettings();
+  if (process.env.EMAIL_LOG_ONLY !== "1" && !key && smtp) {
+    const transport = nodemailer.createTransport({ host: smtp.host, port: smtp.port, secure: smtp.secure, auth: { user: smtp.user, pass: smtp.pass }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
+    await transport.sendMail({ from: from(smtp), to: mail.to, subject: mail.subject, html: mail.html, text: mail.text });
+    return;
+  }
   if (!key || process.env.EMAIL_LOG_ONLY === "1") {
-    if (!key && process.env.EMAIL_LOG_ONLY !== "1" && process.env.NODE_ENV === "production") throw new Error("RESEND_API_KEY is not set: email can't be sent");
+    if (!key && process.env.EMAIL_LOG_ONLY !== "1" && process.env.NODE_ENV === "production") throw new Error("No email provider is set (RESEND_API_KEY or SMTP_USER + SMTP_PASS): email can't be sent");
     console.log(`\n[email → ${mail.to}] ${mail.subject}\n${mail.text}\n`);
     return;
   }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: from(), to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text }),
+    body: JSON.stringify({ from: from(null), to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) throw new Error(`email provider answered ${r.status}: ${(await r.text()).slice(0, 200)}`);

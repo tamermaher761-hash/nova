@@ -6,14 +6,15 @@ import { markStyle, useAssistantName } from "@/lib/assistant-name";
 import { useChat } from "@ai-sdk/react";
 import { useRouter } from "next/navigation";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
-import { ArrowDown, ArrowUp, Camera, ImagePlus, Mic, Square, Video, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowDown, ArrowUp, AudioLines, Camera, ImagePlus, Mic, Square, Video, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ToolPart } from "./tool-part";
 import { TypedMarkdown } from "./typed-markdown";
 import { MAX_PHOTOS, edgeFor, shrinkImage, uploadImage } from "./images";
 import { audioPieces, isVideo, mmss, readVideoFrames, transcribePieces } from "./video";
 import { ModeChips, type PickedMode } from "./mode-chips";
 import { ModelPicker, useChatModel } from "./model-picker";
+import { VoiceMode } from "./voice-mode";
 import { MessageActions, QuickReplies, quickRepliesFor } from "./message-actions";
 import { speakable } from "@/lib/speech";
 import { refreshChats } from "./chat-list";
@@ -144,6 +145,13 @@ export function Chat({
     () => false,
   );
 
+  const [voiceOpen, setVoiceOpen] = useState(false); // voice mode: a spoken conversation, full screen
+  const canVoice = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator.mediaDevices?.getUserMedia === "function" && typeof (window.AudioContext ?? (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext) === "function",
+    () => false,
+  );
+
   const router = useRouter();
   const credits = useBilling();
   const chatModel = useChatModel();
@@ -179,7 +187,7 @@ export function Chat({
         const last = messages[messages.length - 1];
         const text = last.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
         const imageIds = last.parts.flatMap((p) => (p.type === "file" ? [uploadId(p.url) ?? []] : [])).flat();
-        return { body: { text, conversationId, ...(imageIds.length ? { imageIds } : {}), ...(extra?.editLast ? { editLast: true } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.model ? { model: extra.model } : {}), ...(extra?.frames ? { frames: extra.frames } : {}), ...(extra?.transcript ? { transcript: extra.transcript } : {}) } };
+        return { body: { text, conversationId, ...(imageIds.length ? { imageIds } : {}), ...(extra?.editLast ? { editLast: true } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.model ? { model: extra.model } : {}), ...(extra?.voice ? { voice: true } : {}), ...(extra?.frames ? { frames: extra.frames } : {}), ...(extra?.transcript ? { transcript: extra.transcript } : {}) } };
       },
     }),
   });
@@ -420,6 +428,21 @@ export function Chat({
     stick.current = true;
     inputRef.current?.focus();
   };
+
+  /** A sentence said in voice mode. The answer is spoken, so the server is told to answer like a person on a call. */
+  const voiceSend = (text: string) => {
+    const t = text.trim().slice(0, 2000);
+    if (!t || exhausted || paused) return false;
+    const useModel = chatModel === "pro" && credits?.status.plan === "PRO" ? "pro" : undefined;
+    const go = () => sendMessage({ text: t, metadata: nowMeta() }, { body: { voice: true, ...(useModel ? { model: useModel } : {}) } });
+    stick.current = true;
+    if (busyRef.current) {
+      stop();
+      setTimeout(go, 150);
+    } else go();
+    return true;
+  };
+  const voiceLines = useMemo(() => (voiceOpen ? messages.map((m) => ({ id: m.id, role: m.role, text: textOfMessage(m) })) : []), [voiceOpen, messages]);
 
   /** Save an edited message: everything from it on is replaced by the new exchange. */
   const saveEdit = () => {
@@ -811,6 +834,20 @@ export function Chat({
                 <button type="button" onClick={stop} aria-label={tx("إيقاف")} title={tx("إيقاف (Esc)")} className="grid size-9 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:border-foreground/40 hover:text-foreground">
                   <Square className="size-3 fill-current" strokeWidth={1.6} aria-hidden />
                 </button>
+              ) : canVoice && !input.trim() && !ready.length && !exhausted && !paused ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.speechSynthesis?.cancel();
+                    setSpeakingId(null);
+                    setVoiceOpen(true);
+                  }}
+                  aria-label={tx("محادثة صوتية")}
+                  title={tx("محادثة صوتية")}
+                  className="grid size-9 place-items-center rounded-full bg-accent text-background shadow-[0_0_0_0_rgb(91_124_255/0)] transition-all duration-300 hover:shadow-[0_0_22px_0_rgb(91_124_255/0.55)]"
+                >
+                  <AudioLines className="size-[18px]" strokeWidth={2} aria-hidden />
+                </button>
               ) : (
                 <button
                   type="submit"
@@ -826,6 +863,7 @@ export function Chat({
         </div>
         <p className="mx-auto mt-2 hidden max-w-2xl text-center text-[11px] font-light text-faint md:block">{tx("Enter للإرسال · Shift+Enter سطر جديد · Esc للإيقاف")}</p>
       </form>
+      {voiceOpen && <VoiceMode locale={locale === "en" ? "en" : "ar"} messages={voiceLines} busy={busy} failed={status === "error"} onSend={voiceSend} onStop={stop} onClose={() => setVoiceOpen(false)} />}
     </div>
   );
 }

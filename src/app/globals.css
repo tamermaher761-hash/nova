@@ -611,3 +611,19 @@ img, video { max-width: 100%; }
   .nova-table td, .nova-table th { padding: 0.6rem 0.75rem; }
   .nova-table td { min-width: 6.5rem; } /* a narrow column scrolls sideways instead of wrapping into a tall sliver */
 }
+
+/* Voice mode: an orb that breathes while it listens, follows the voice (--lvl, 0…1) while someone talks, and spins while it thinks. */
+.oplex-orb { --lvl: 0; position: relative; width: min(56vw, 240px); aspect-ratio: 1; }
+.oplex-orb > i { position: absolute; border-radius: 9999px; }
+.oplex-orb .halo { inset: -6%; background: radial-gradient(circle, rgb(91 124 255 / 0.38), transparent 68%); filter: blur(16px); transform: scale(calc(1.05 + var(--lvl) * 0.5)); transition: transform 90ms linear, opacity 0.4s ease; opacity: 0.8; }
+.oplex-orb .core { inset: 15%; background: radial-gradient(circle at 34% 28%, #dfe6ff 0%, #8ea4ff 28%, #5b7cff 58%, #2b3fb4 100%); box-shadow: 0 0 70px rgb(91 124 255 / 0.5), inset 0 0 30px rgb(255 255 255 / 0.25); transform: scale(calc(1 + var(--lvl) * 0.24)); transition: transform 90ms linear, filter 0.4s ease; animation: oplex-breathe 3.6s ease-in-out infinite; }
+.oplex-orb .ring { inset: 5%; opacity: 0; background: conic-gradient(from 0deg, transparent 0 55%, rgb(143 166 255 / 0.95) 90%, transparent 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); transition: opacity 0.4s ease; }
+.oplex-orb[data-phase="thinking"] .ring, .oplex-orb[data-phase="transcribing"] .ring { opacity: 1; animation: oplex-spin 1.3s linear infinite; }
+.oplex-orb[data-phase="hearing"] .core { filter: brightness(1.18) saturate(1.1); animation: none; }
+.oplex-orb[data-phase="speaking"] .core { filter: brightness(1.1); animation: none; }
+.oplex-orb[data-phase="speaking"] .halo { opacity: 1; }
+.oplex-orb[data-phase="muted"] .core, .oplex-orb[data-phase="error"] .core { filter: grayscale(1) brightness(0.6); animation: none; }
+.oplex-orb[data-phase="muted"] .halo, .oplex-orb[data-phase="error"] .halo { opacity: 0.2; }
+@keyframes oplex-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
+@keyframes oplex-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .oplex-orb .core, .oplex-orb .ring { animation: none !important; } .oplex-orb .halo, .oplex-orb .core { transition: none; } }

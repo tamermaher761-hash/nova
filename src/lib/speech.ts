@@ -106,3 +106,45 @@ export function speakable(markdown: string, locale: "ar" | "en" = "ar"): string 
     .replace(/(?:\s*\.){2,}/g, ".")
     .trim();
 }
+
+/** The longest piece the voice engine is given at once (Groq's Orpheus takes ≤ 200 characters per request). */
+export const SPEECH_PIECE_MAX = 190;
+
+/**
+ * Cuts the next piece to say out of an answer that is still being written, so the voice can start after the first sentence
+ * instead of after the whole answer. `from` is how much of `raw` was already handed over. A piece ends at a sentence end
+ * (. ! ? ؟ … or a line break) that is followed by a space or the end; short sentences are joined so the voice has a
+ * natural run. Nothing is returned while the text so far has no sentence end (unless the answer is complete: `final`).
+ */
+export function nextSpoken(raw: string, from: number, final: boolean, first: boolean): { piece: string; next: number } | null {
+  const rest = raw.slice(from);
+  if (!rest.trim()) return null;
+  const min = first ? 18 : 60;
+  const end = /[.!?؟…]+(?=\s|$)|\n+/g;
+  let cut = -1;
+  for (let m = end.exec(rest); m; m = end.exec(rest)) {
+    const at = m.index + m[0].length;
+    if (at > SPEECH_PIECE_MAX && cut >= 0) break; // the previous sentence end is the last one that fits
+    cut = at;
+    if (at >= min) break;
+  }
+  if (!final && cut >= 0 && cut < min) cut = -1; // a very short sentence waits for the next one (the voice sounds better with a run)
+  if (cut < 0) {
+    if (rest.length <= SPEECH_PIECE_MAX && !final) return null; // wait for a sentence end
+    const room = rest.slice(0, SPEECH_PIECE_MAX);
+    const soft = Math.max(room.lastIndexOf("، "), room.lastIndexOf(", "), room.lastIndexOf(" "));
+    cut = rest.length <= SPEECH_PIECE_MAX ? rest.length : soft > 40 ? soft + 1 : SPEECH_PIECE_MAX;
+  } else if (cut > SPEECH_PIECE_MAX) {
+    const room = rest.slice(0, SPEECH_PIECE_MAX);
+    const soft = Math.max(room.lastIndexOf("، "), room.lastIndexOf(", "), room.lastIndexOf(" "));
+    cut = soft > 40 ? soft + 1 : SPEECH_PIECE_MAX;
+  }
+  return { piece: rest.slice(0, cut), next: from + cut };
+}
+
+/** True when most of the letters are Arabic: picks the Arabic voice for that piece. */
+export const isMostlyArabic = (s: string) => {
+  const ar = (s.match(/[؀-ۿ]/g) ?? []).length;
+  const la = (s.match(/[A-Za-z]/g) ?? []).length;
+  return ar >= la;
+};

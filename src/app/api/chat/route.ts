@@ -21,6 +21,7 @@ const BodySchema = z.object({
   mode: z.enum(CHAT_MODES as unknown as [string, ...string[]]).optional(), // picked with a button: deep | live | lesson | exam
   editLast: z.boolean().optional(), // replace the last message (and Oplex's reply to it) with `text`
   model: z.enum(["oplex", "pro"]).optional(), // which Oplex answers: the quick one, or Oplex Pro (deeper thinking, for Pro subscribers)
+  voice: z.boolean().optional(), // the message was spoken in voice mode and the answer will be read aloud
   frames: z.array(z.object({ id: z.string().regex(/^[a-f0-9]{24}$/), at: z.number().min(0).max(86_400), of: z.number().min(0.1).max(86_400) })).max(8).optional(), // some of the photos are frames of ONE video (the time of each, and the video's length)
   transcript: z.string().max(6000).optional(), // what was said in that video (speech-to-text, made in the browser's request to /api/transcribe)
 });
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
 
   const prefs = await getPreferences(ctx.userId);
   try {
-    return await runChatTurn({ ctx, text, conversationId: body.data.conversationId, imageIds, regenerate: body.data.regenerate, editLast: body.data.editLast, proModel, frames, transcript: frames.length ? body.data.transcript?.trim() : undefined, model, confirmationMode: prefs.confirmationMode, providerOptions: getProviderOptions(), extraTools: getWebSearchTools(), mode, onFailed: giveBack });
+    return await runChatTurn({ ctx, text, conversationId: body.data.conversationId, imageIds, regenerate: body.data.regenerate, editLast: body.data.editLast, proModel, voice: body.data.voice, frames, transcript: frames.length ? body.data.transcript?.trim() : undefined, model, confirmationMode: prefs.confirmationMode, providerOptions: getProviderOptions(), extraTools: getWebSearchTools(), mode, onFailed: giveBack });
   } catch (e) {
     giveBack();
     if (e instanceof NotFoundError) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });

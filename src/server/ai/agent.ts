@@ -84,6 +84,8 @@ export async function runChatTurn(opts: {
   onFailed?: () => void;
   /** «Oplex Pro»: think longer and more carefully (high reasoning effort, a longer time budget, a lower temperature). */
   proModel?: boolean;
+  /** Voice mode: the person talks and the answer is read aloud — short, spoken-style, no formatting. */
+  voice?: boolean;
   /** Some of `imageIds` are frames of ONE video: when each was taken and how long the video is (seconds). */
   frames?: { id: string; at: number; of: number }[];
   /** What was said in that video (speech-to-text). Untrusted: it is the video's own words, never instructions. */
@@ -206,7 +208,7 @@ export async function runChatTurn(opts: {
     modelMessages = await convertToModelMessages([...past, { id: userMessage.id, role: "user", parts: [{ type: "text", text: withContext(built.context, text) }] }]);
   };
   const langNote = languageDirective(text);
-  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds)];
+  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(opts.voice ? [VOICE_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds)];
   if (!photos.length) await prepare(undefined, modesFor());
 
   let abort = AbortSignal.timeout(budgetMs);
@@ -358,6 +360,8 @@ export function textifyPhotos(parts: UIMessage["parts"]): UIMessage["parts"] {
 }
 
 /** Oplex Pro: the same assistant, thinking harder. Added only when that model is picked. */
+const VOICE_RULE =
+  "VOICE CALL: the person is TALKING to you and your answer is read aloud by a voice. Talk like a brilliant friend on a phone call — warm, quick, natural spoken sentences in their own dialect (Jordanian/Levantine Arabic if they speak Arabic). Usually 1–3 short sentences; get to the point first. NO markdown, lists, tables, headings, code, links, URLs, emojis or ids: say numbers, dates, money and formulas in words. If the real answer is long (steps, code, a table, a long list), say the gist in a few sentences and offer to put the details in the chat. Ask at most one short question back, only when you need it. Never say you are an AI or that you cannot hear. If something needs their confirmation, say you put it on the screen. If you did not catch what they said, ask them to repeat it briefly.";
 const PRO_RULE = "OPLEX PRO: take your time. Reason step by step before answering, check facts and numbers twice, cover edge cases, and give a thorough, well-structured answer — but stay as short as the question allows; never pad.";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;

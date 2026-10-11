@@ -97,7 +97,7 @@ const PIECE_SECONDS = 90; // 90 s of 16-bit mono at 16 kHz ≈ 2.9 MB: under the
 const MAX_AUDIO_SECONDS = 360;
 const MAX_AUDIO_FILE = 100 * 1024 * 1024; // decoding needs the whole file in memory
 
-function wav(samples: Float32Array): Blob {
+export function wav(samples: Float32Array): Blob {
   const buf = new ArrayBuffer(44 + samples.length * 2);
   const v = new DataView(buf);
   const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
