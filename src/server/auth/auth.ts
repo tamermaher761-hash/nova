@@ -7,13 +7,20 @@ import { env } from "@/lib/env";
 import { createDefaultPreferences } from "@/server/services/preference.service";
 
 /**
+ * On Vercel the site's own addresses are known (production domain, this deployment, this branch), so they are trusted and used as the base
+ * URL automatically — forgetting BETTER_AUTH_URL there no longer turns every sign-in into «Invalid origin» (403).
+ */
+const vercelHosts = [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].filter((h): h is string => Boolean(h)).map((h) => `https://${h}`);
+const baseURL = process.env.BETTER_AUTH_URL?.trim() || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : env.BETTER_AUTH_URL);
+
+/**
  * Better Auth — email/password only (OAuth can be added later as a plugin).
  * Sessions are stored in the `session` table (revocable), cookie is httpOnly.
  */
 export const auth = betterAuth({
   appName: "Oplex",
-  baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: env.TRUSTED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean),
+  baseURL,
+  trustedOrigins: [...(env.TRUSTED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ?? []), ...vercelHosts],
   secret: env.BETTER_AUTH_SECRET,
   database: prismaAdapter(db, { provider: "postgresql" }),
 
