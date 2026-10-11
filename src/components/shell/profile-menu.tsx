@@ -65,7 +65,7 @@ export function ProfileMenu() {
         aria-haspopup="menu"
         aria-expanded={menu.isOpen}
         title={me?.name || t("الحساب")}
-        className={`grid size-8 place-items-center rounded-full border text-[13px] font-medium transition-colors duration-200 ${menu.isOpen ? "border-accent/60 text-accent shadow-[0_0_0_4px_rgb(91_124_255/0.08)]" : "border-line-strong text-muted hover:border-accent/40 hover:text-foreground"}`}
+        className={`grid size-10 place-items-center rounded-full border md:size-8 text-[13px] font-medium transition-colors duration-200 ${menu.isOpen ? "border-accent/60 text-accent shadow-[0_0_0_4px_rgb(91_124_255/0.08)]" : "border-line-strong text-muted hover:border-accent/40 hover:text-foreground"}`}
       >
         {initial}
       </button>

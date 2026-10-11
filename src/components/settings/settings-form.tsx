@@ -75,7 +75,7 @@ export function SettingsForm({ initial }: { initial: SettingsInitial }) {
             <span className="text-sm text-muted">{quietOn ? t("مفعّلة") : t("مطفية")}</span>
           </div>
           <Reveal open={quietOn}>
-            <div className="grid grid-cols-2 gap-3 pt-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 pt-4">
               <TimeField name="quietHoursStart" label={t("من")} defaultValue={initial.quietHoursStart} error={err.quietHoursStartMinute} />
               <TimeField name="quietHoursEnd" label={t("لـ")} defaultValue={initial.quietHoursEnd} error={err.quietHoursEndMinute} />
             </div>
@@ -160,9 +160,9 @@ const getDeviceTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 function TimeField({ name, label, defaultValue, error }: { name: string; label: string; defaultValue: string; error?: string }) {
   const t = useT();
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm">
       {label}
-      <input type="time" name={name} defaultValue={defaultValue} dir="ltr" className={inputClass} />
+      <input type="time" name={name} defaultValue={defaultValue} dir="ltr" className={`${inputClass} min-w-0`} />
       <FieldError msg={error ? t(error) : error} />
     </label>
   );

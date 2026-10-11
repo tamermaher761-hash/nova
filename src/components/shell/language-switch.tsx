@@ -22,7 +22,7 @@ export function LanguageSwitch({ className = "" }: { className?: string }) {
       lang={next}
       title={next === "en" ? "English" : "العربية"}
       aria-label={next === "en" ? "Switch to English" : "التبديل إلى العربية"}
-      className={`grid h-8 min-w-8 place-items-center rounded-full border border-line px-2.5 text-[12px] font-medium tracking-wide text-muted transition-colors hover:border-line-strong hover:text-foreground disabled:opacity-60 ${className}`}
+      className={`grid h-10 min-w-10 place-items-center md:h-8 md:min-w-8 rounded-full border border-line px-2.5 text-[12px] font-medium tracking-wide text-muted transition-colors hover:border-line-strong hover:text-foreground disabled:opacity-60 ${className}`}
     >
       {next === "en" ? "EN" : "عربي"}
     </button>

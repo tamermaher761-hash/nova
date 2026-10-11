@@ -30,12 +30,12 @@ export default async function SupportPage({ searchParams }: PageProps<"/support"
         <h2 className="mb-4 text-xl font-light">{t("أسئلة شائعة")}</h2>
         <div className="nova-panel divide-y divide-line">
           {FAQ.map(([q, a]) => (
-            <details key={q} className="group px-5 py-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[14.5px] [&::-webkit-details-marker]:hidden">
+            <details key={q} className="group px-5">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[14.5px] [&::-webkit-details-marker]:hidden">
                 {t(q)}
                 <span aria-hidden className="text-faint transition-transform duration-200 group-open:rotate-45">+</span>
               </summary>
-              <p className="mt-3 text-[13.5px] font-light leading-7 text-muted">{t(a)}</p>
+              <p className="-mt-1 pb-5 text-[13.5px] font-light leading-7 text-muted">{t(a)}</p>
             </details>
           ))}
         </div>

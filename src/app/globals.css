@@ -597,3 +597,17 @@ html[data-splash="seen"] .nova-splash { display: none; }
 .nova-table tbody tr { transition: background-color 0.2s; }
 .nova-table tbody tr:hover { background: rgb(91 124 255 / 0.06); }
 .nova-table th + th, .nova-table td + td { border-inline-start: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+
+/* ───────── Phones ───────── */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overflow-x: clip; overscroll-behavior-y: none; } /* nothing may push the page sideways; no rubber-band bounce inside the installed app */
+a, button, summary, [role="button"], label, select, input[type="checkbox"], input[type="radio"] { touch-action: manipulation; } /* no 300 ms tap delay, no double-tap zoom on controls */
+img, video { max-width: 100%; }
+/* iOS zooms the whole page when a field smaller than 16px gets focus — keep fields at 16px on phones */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 16px !important; }
+}
+@media (max-width: 767px) {
+  .nova-table td, .nova-table th { padding: 0.6rem 0.75rem; }
+  .nova-table td { min-width: 6.5rem; } /* a narrow column scrolls sideways instead of wrapping into a tall sliver */
+}

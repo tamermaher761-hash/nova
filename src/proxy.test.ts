@@ -15,10 +15,20 @@ describe("who gets where", () => {
     assert.equal(go("/", true), "/chat");
   });
   test("the account areas need a session", () => {
-    for (const p of ["/admin", "/chat", "/chat/abc", "/tasks", "/calendar", "/goals", "/memory", "/usage", "/settings", "/dashboard"]) {
+    for (const p of ["/admin", "/chat/abc", "/tasks", "/calendar", "/goals", "/memory", "/usage", "/settings", "/dashboard"]) {
       assert.equal(go(p), "/sign-in", p);
       assert.equal(go(p, true), null, p);
     }
+  });
+  test("a visitor who opens /chat gets the guest chat (the front page, under the /chat address), not a sign-in wall", () => {
+    const r = proxy(req("/chat"));
+    assert.equal(r.headers.get("location"), null);
+    assert.equal(new URL(r.headers.get("x-middleware-rewrite")!).pathname, "/");
+    assert.equal(proxy(req("/chat", true)).headers.get("x-middleware-rewrite"), null, "a signed-in person gets the real chat");
+  });
+  test("a stale session cookie doesn't trap anyone: /sign-in?expired=1 is shown even with a cookie", () => {
+    assert.equal(go("/sign-in?expired=1", true), null);
+    assert.equal(go("/sign-in", true), "/chat");
   });
   test("sign-in / sign-up are for visitors; an unknown address is a 404, not a sign-in screen", () => {
     assert.equal(go("/sign-in"), null);

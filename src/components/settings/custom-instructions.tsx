@@ -29,7 +29,7 @@ export function CustomInstructions({ initial }: { initial: string }) {
       />
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {IDEAS.map((idea) => (
-          <button key={idea} type="button" onClick={() => setText((cur) => (cur ? `${cur}\n${tx(idea)}` : tx(idea)).slice(0, MAX))} className="text-[13px] font-light text-muted transition-colors hover:text-accent">
+          <button key={idea} type="button" onClick={() => setText((cur) => (cur ? `${cur}\n${tx(idea)}` : tx(idea)).slice(0, MAX))} className="min-h-9 py-1.5 text-[13px] font-light text-muted transition-colors hover:text-accent">
             + {tx(idea)}
           </button>
         ))}

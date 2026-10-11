@@ -28,10 +28,13 @@ export function proxy(request: NextRequest) {
   const isAuthPage = AUTH_PAGES.includes(pathname);
   const isAccountArea = ACCOUNT_AREAS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
+  // A visitor who opens /chat (a link, a bookmark) gets the guest chat — a few free messages, then the invitation to sign up — not a wall.
+  if (!hasSession && pathname === "/chat") return NextResponse.rewrite(new URL("/", request.url));
   if (!hasSession && isAccountArea) {
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
-  if (hasSession && (isAuthPage || pathname === "/")) {
+  // A leftover cookie of a session that no longer exists sends people to /sign-in?expired=1: let them see it (it clears the cookie) instead of bouncing back.
+  if (hasSession && (isAuthPage || pathname === "/") && !request.nextUrl.searchParams.has("expired")) {
     return NextResponse.redirect(new URL("/chat", request.url));
   }
   return NextResponse.next();

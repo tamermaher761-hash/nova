@@ -26,7 +26,7 @@ export function ModeChips({ value, onChange }: { value: PickedMode | null; onCha
             title={t(hint)}
             aria-pressed={on}
             onClick={() => onChange(on ? null : id)}
-            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-light transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${on ? "border-accent/50 bg-accent/15 text-foreground" : "border-line text-muted hover:border-line-strong hover:text-foreground"}`}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] md:h-8 md:px-3 font-light transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${on ? "border-accent/50 bg-accent/15 text-foreground" : "border-line text-muted hover:border-line-strong hover:text-foreground"}`}
           >
             <Icon className={`size-[14px] transition-colors ${on ? "text-accent" : ""}`} strokeWidth={1.6} aria-hidden />
             {t(label)}

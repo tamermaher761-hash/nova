@@ -15,7 +15,7 @@ export function OplexLogo({ size = 20, className = "" }: { size?: number; classN
 export function OplexCredit({ className = "" }: { className?: string }) {
   const t = useT();
   return (
-    <Link href="/about" aria-label={t("عن Oplex")} className={`group inline-flex items-center gap-2 text-[12.5px] font-light text-faint transition-colors hover:text-foreground ${className}`}>
+    <Link href="/about" aria-label={t("عن Oplex")} className={`group inline-flex min-h-11 items-center gap-2 text-[12.5px] font-light text-faint transition-colors hover:text-foreground ${className}`}>
       <span>{t("بواسطة")}</span>
       <OplexLogo size={18} className="transition-transform duration-500 group-hover:rotate-[20deg] group-hover:scale-110" />
       <span className="tracking-[0.12em]">Oplex</span>

@@ -105,7 +105,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
       <p className="text-sm text-faint">
         {isSignUp ? t("عندك حساب؟") : t("ما عندك حساب؟")}
-        <Link href={isSignUp ? "/sign-in" : "/sign-up"} className="text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
+        <Link href={isSignUp ? "/sign-in" : "/sign-up"} className="inline-block py-2 text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
           {isSignUp ? t("سجّل الدخول") : t("أنشئ حساب")}
         </Link>
       </p>
@@ -142,7 +142,7 @@ function Field({
           {...props}
         />
         {reveal && (
-          <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? t("إخفاء كلمة المرور") : t("إظهار كلمة المرور")} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-faint transition-colors hover:text-foreground">
+          <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? t("إخفاء كلمة المرور") : t("إظهار كلمة المرور")} className="absolute end-1.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-faint transition-colors hover:text-foreground">
             {shown ? <EyeOff className="size-[16px]" strokeWidth={1.5} aria-hidden /> : <Eye className="size-[16px]" strokeWidth={1.5} aria-hidden />}
           </button>
         )}

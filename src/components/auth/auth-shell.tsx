@@ -27,7 +27,7 @@ export async function AuthShell({ mode, title, subtitle, children }: { mode: "si
           <div className="nova-panel mt-9 p-6 shadow-[0_30px_90px_rgb(0_0_0/0.45)] backdrop-blur-xl md:p-8">{children}</div>
           <p className="mt-6 text-center text-[13px] font-light text-faint">
             {tx("بدك تجرّب أول؟")}{" "}
-            <Link href="/" className="text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
+            <Link href="/" className="inline-block py-2 text-muted underline decoration-faint underline-offset-4 transition-colors hover:text-foreground">
               {tx("احكي مع Oplex كضيف")}
             </Link>
           </p>

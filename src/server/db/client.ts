@@ -29,6 +29,8 @@ const createClient = () =>
   new PrismaClient({
     adapter: new PrismaPg({ ...poolConfig(env.DATABASE_URL), max: Number(process.env.DB_POOL_MAX) || (env.NODE_ENV === "production" ? 5 : 10) }),
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    // A transaction is several round trips; when the database is far from the server (or busy) the default 2 s wait / 5 s limit is too tight.
+    transactionOptions: { maxWait: 15_000, timeout: 30_000 },
   });
 
 const globalForPrisma = globalThis as unknown as { prisma?: ReturnType<typeof createClient>; prismaModels?: string };

@@ -176,7 +176,7 @@ function BottomNavView({ isActive }: { isActive: IsActive }) {
             <Link
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
-              className="group flex h-16 flex-col items-center justify-center gap-1.5 text-[10px] text-faint transition-colors duration-300 aria-[current=page]:text-foreground"
+              className="group flex h-16 flex-col items-center justify-center gap-1.5 text-[11px] text-faint transition-colors duration-300 aria-[current=page]:text-foreground"
             >
               <Icon className="size-[19px]" strokeWidth={1.4} aria-hidden />
               <span className="flex max-w-full items-center gap-1 truncate">

@@ -216,12 +216,12 @@ async function PricingContent() {
           <h2 id="faq" className="text-2xl font-light">{t("أسئلة شائعة")}</h2>
           <div className="mt-6 grid gap-3">
             {faq.map((f) => (
-              <details key={f.q} className="nova-panel nova-faq group px-5 py-4 md:px-7">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15.5px]">
+              <details key={f.q} className="nova-panel nova-faq group px-5 md:px-7">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[15.5px]">
                   {f.q}
                   <span aria-hidden className="text-faint transition-transform duration-300 group-open:rotate-45">+</span>
                 </summary>
-                <p className="nova-fade mt-3 text-[14.5px] font-light leading-relaxed text-muted">{f.a}</p>
+                <p className="nova-fade -mt-1 pb-5 text-[14.5px] font-light leading-relaxed text-muted">{f.a}</p>
               </details>
             ))}
           </div>

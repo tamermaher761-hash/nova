@@ -81,7 +81,7 @@ async function SettingsContent() {
     <>
       <ProfileHero name={user.name} email={user.email} assistant={p.assistantName?.trim() || "Oplex"} timezone={p.timezone} location={p.locationEnabled} tracking={p.activityEnabled} />
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-16">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-16">
         <div className="flex min-w-0 flex-col gap-16">
           <SettingsSection id="assistant" n={1} icon={<Sparkles strokeWidth={1.5} aria-hidden />} title={t("مساعدك")} hint={t("اسمه، وكيف بدك ياه يحكي معك.")}>
             <div className="flex flex-col gap-4">
@@ -137,7 +137,7 @@ async function SettingsContent() {
           </SettingsSection>
         </div>
 
-        <div className="order-first lg:order-none">
+        <div className="order-first min-w-0 lg:order-none">
           <SettingsNav sections={SECTIONS.map((s) => ({ ...s, label: t(s.label) }))} />
         </div>
       </div>

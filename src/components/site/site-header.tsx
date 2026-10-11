@@ -26,19 +26,21 @@ export function SiteHeader({ highlight }: { highlight?: "sign-in" | "sign-up" })
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/60 bg-background/65 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
-        <Link href="/" className="group flex items-center gap-3 text-[14px] font-medium tracking-[0.38em]" aria-label={t("Oplex — الصفحة الرئيسية")}>
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5 md:px-8">
+        <Link href="/" className="group flex min-h-11 items-center gap-3 text-[14px] font-medium tracking-[0.2em] sm:tracking-[0.38em]" aria-label={t("Oplex — الصفحة الرئيسية")}>
           <span className="nova-mark size-2.5 transition-transform duration-500 group-hover:scale-125" aria-hidden />
           Oplex
         </Link>
-        <nav className="flex items-center gap-2" aria-label={t("الحساب")}>
-          <OplexCredit className="me-2 hidden lg:inline-flex" />
+        <nav className="flex items-center gap-1.5 sm:gap-2" aria-label={t("الحساب")}>
+          <span className="me-2 hidden lg:block">
+            <OplexCredit />
+          </span>
           <LanguageSwitch />
           <Link href="/pricing" className="hidden rounded-full px-4 py-2 text-[13.5px] font-light text-muted transition-colors hover:text-foreground sm:block">
             {t("الباقات")}
           </Link>
           {signedIn ? (
-            <Link href="/chat" className="nova-cta px-5 py-2 text-[13.5px]">
+            <Link href="/chat" className="nova-cta px-4 py-2 text-[13px] sm:px-5 sm:text-[13.5px]">
               {t("افتح Oplex")}
             </Link>
           ) : (
@@ -46,14 +48,14 @@ export function SiteHeader({ highlight }: { highlight?: "sign-in" | "sign-up" })
               <Link
                 href="/sign-in"
                 aria-current={highlight === "sign-in" ? "page" : undefined}
-                className="nova-cta-ghost px-5 py-2 text-[13.5px] aria-[current=page]:text-foreground"
+                className="nova-cta-ghost px-3.5 py-2 text-[13px] sm:px-5 sm:text-[13.5px] aria-[current=page]:text-foreground"
               >
                 {t("تسجيل الدخول")}
               </Link>
               <Link
                 href="/sign-up"
                 aria-current={highlight === "sign-up" ? "page" : undefined}
-                className="nova-cta px-5 py-2 text-[13.5px]"
+                className="nova-cta px-3.5 py-2 text-[13px] sm:px-5 sm:text-[13.5px]"
               >
                 {t("إنشاء حساب")}
               </Link>
