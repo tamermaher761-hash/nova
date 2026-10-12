@@ -90,6 +90,7 @@ export function formulaToWords(tex: string): string {
 export function speakable(markdown: string, locale: "ar" | "en" = "ar"): string {
   const words = (m: string): string => (locale === "ar" ? formulaToWords(m) : m.replace(/\\[a-zA-Z]+/g, " ").replace(/[{}^_]/g, " ").replace(/\s+/g, " ").trim());
   return markdown
+    .replace(/\s?【[^】]{0,40}】/g, "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => `، ${words(m)}، `)
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => ` ${words(m)} `)

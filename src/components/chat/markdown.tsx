@@ -83,6 +83,9 @@ const buildComponents = (t: T): Components => ({
 const byLocale: Partial<Record<Locale, Components>> = {};
 const componentsFor = (l: Locale) => (byLocale[l] ??= buildComponents(makeT(l)));
 
+/** The web-search tool marks its sources inside the answer as 【1†L50-L66】: the model names the source in words, the marks are noise. */
+const CITATION = /\s?【[^】]{0,40}】/g;
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const locale = useLocale();
   return (
@@ -92,7 +95,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
         components={componentsFor(locale)}
       >
-        {prepMath(text)}
+        {prepMath(text.replace(CITATION, ""))}
       </ReactMarkdown>
     </div>
   );

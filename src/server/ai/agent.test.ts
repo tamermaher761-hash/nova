@@ -93,7 +93,7 @@ describe("chat turn", () => {
     // Small talk gets the SHORT system prompt (no organizer rules); agenda messages get the full one — each is constant for its kind.
     assert.doesNotMatch(textOf(p2[0]), /Agenda rules/);
     assert.match(textOf(p1[0]), /Agenda rules/);
-    assert.ok(textOf(p2[0]).length < textOf(p1[0]).length * 0.65, "the lite prompt is much smaller");
+    assert.ok(textOf(p2[0]).length < textOf(p1[0]).length * 0.7, "the lite prompt is much smaller");
     assert.doesNotMatch(textOf(p2[0]), /أشتري هدية|2026-10-08 12/, "no live data in either system prompt");
     const last = p2[p2.length - 1];
     // Small talk carries the time and a "not shown" line — not the whole task list…

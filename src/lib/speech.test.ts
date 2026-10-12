@@ -18,6 +18,9 @@ describe("reading answers aloud", () => {
     assert.match(out, /رابط/);
   });
 
+  test("search citation marks are not read out", () => {
+    assert.equal(speakable("العنوان شارع المدينة【1†L50-L66】 وبيفتح الصبح【2†L1-L3】."), "العنوان شارع المدينة وبيفتح الصبح.");
+  });
   test("code blocks are skipped", () => {
     assert.equal(speakable("قبل\n```js\nconst a = 1;\n```\nبعد"), "قبل. بعد");
   });
