@@ -1,5 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import { db } from "@/server/db/client";
+import { logError } from "@/server/admin/errors";
 
 /** GET /api/health — liveness + DB connectivity check. */
 export async function GET() {
@@ -9,7 +10,7 @@ export async function GET() {
     await db.$queryRaw`SELECT 1`;
     return NextResponse.json({ status: "ok", db: "up", latencyMs: Date.now() - startedAt });
   } catch (error) {
-    console.error("[health] database check failed", error);
+    logError({ source: "SYSTEM", message: `database check failed: ${(error as Error)?.message ?? error}`, error, detail: { step: "health" } });
     return NextResponse.json({ status: "degraded", db: "down" }, { status: 503 });
   }
 }

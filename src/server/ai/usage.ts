@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Token/cost observability — answers "how many tokens did THIS message cost?", not just the monthly total.
@@ -67,7 +68,7 @@ async function persist(r: UsageRecord) {
       },
     });
   } catch (e) {
-    console.warn("[usage] not saved:", (e as Error)?.message ?? e);
+    logError({ source: "SYSTEM", level: "WARN", message: `usage not saved: ${(e as Error)?.message ?? e}`, detail: { step: "usage" } });
   }
 }
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import nodemailer from "nodemailer";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Sending email, two ways (the first one configured wins):
@@ -38,6 +39,15 @@ export const setMailer = (fn: Sender | null) => {
 const from = (smtp: SmtpSettings | null) => process.env.EMAIL_FROM?.trim() || (smtp ? `Oplex <${smtp.user}>` : "Oplex <onboarding@resend.dev>");
 
 export async function sendEmail(mail: Mail): Promise<void> {
+  try {
+    await deliver(mail);
+  } catch (e) {
+    logError({ source: "EMAIL", message: `sending an e-mail failed: ${(e as Error)?.message ?? e}`, error: e, detail: { smtp: smtpSettings() !== null, resend: Boolean(process.env.RESEND_API_KEY?.trim()) } });
+    throw e;
+  }
+}
+
+async function deliver(mail: Mail): Promise<void> {
   if (override) return override(mail);
   const key = process.env.RESEND_API_KEY?.trim();
   const smtp = smtpSettings();

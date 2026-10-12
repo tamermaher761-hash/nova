@@ -28,6 +28,7 @@ import { inspectLink } from "@/server/security/links";
 import { recordEvent, throttle } from "@/server/security/shield";
 import { getSettings } from "@/server/admin/settings";
 import { EXECUTORS, createPendingAction, needsConfirmation, type ActionName } from "./actions";
+import { logError } from "@/server/admin/errors";
 
 /**
  * The agent's tool belt. Rules enforced HERE, not in the prompt:
@@ -67,7 +68,7 @@ async function safe<T>(fn: () => Promise<T>) {
   } catch (e) {
     if (e instanceof ValidationError) return { error: "invalid_input", details: e.fieldErrors };
     if (e instanceof NotFoundError) return { error: "not_found", hint: "Search first to get a valid id." };
-    console.error("[ai-tool] failed", e);
+    logError({ source: "AI", message: `a tool failed: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`, error: e, detail: { step: "tool" } });
     return { error: "internal_error" };
   }
 }

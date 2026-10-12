@@ -2,6 +2,7 @@ import "server-only";
 import { generateText, type LanguageModel } from "ai";
 import { recordLlmCall } from "./usage";
 import { rateLimitWaitMs, sleep } from "./retry";
+import { logError } from "@/server/admin/errors";
 
 /**
  * The "eyes". The chat model (text-only on Groq) never sees pixels: each photo is read ONCE by a vision model that
@@ -93,7 +94,7 @@ export async function analyzeImages(opts: {
         const text = r.text.trim();
         results[i] = { analysis: text ? text.slice(0, cap) : null };
       } catch (e) {
-        console.warn(`[vision] image ${i + 1} failed:`, (e as Error)?.message ?? e);
+        logError({ source: "AI", message: `reading a photo failed: ${(e as Error)?.message ?? e}`, error: e, detail: { step: "vision" } });
         results[i] = { analysis: null };
       }
       opts.onProgress?.(++done, images.length);

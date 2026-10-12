@@ -2,6 +2,7 @@ import "server-only";
 import webpush from "web-push";
 import { db } from "@/server/db/client";
 import { env } from "@/lib/env";
+import { logError } from "@/server/admin/errors";
 
 export type PushPayload = { title: string; body: string; url?: string; tag?: string };
 
@@ -50,7 +51,7 @@ export async function sendPush(userId: string, payload: PushPayload): Promise<{ 
         failed++;
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) await db.pushSubscription.delete({ where: { id: s.id } }).catch(() => {});
-        else console.error("[push] send failed", code ?? e);
+        else logError({ source: "SYSTEM", message: `push send failed: ${code ?? (e as Error)?.message ?? e}`, error: e, detail: { step: "push" } });
       }
     }),
   );

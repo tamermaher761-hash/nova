@@ -4,6 +4,14 @@
  * In serverless production set SCHEDULER=off and call the same endpoint from
  * an external cron instead. Nothing is lost on restart — the queue is the DB.
  */
+/** Next calls this for every error it catches while handling a request (a page that threw while rendering, a route that crashed). */
+export async function onRequestError(err: unknown, request: { path: string; method: string }, context: { routeType?: string }) {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { logError } = await import("@/server/admin/errors");
+  const e = err as { message?: string; digest?: string };
+  logError({ source: "SERVER", message: `${context.routeType ?? "request"} error: ${e?.message ?? String(err)}`, error: err, path: request.path.split("?")[0], detail: { method: request.method, digest: e?.digest } });
+}
+
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.SCHEDULER === "off") return;
   const g = globalThis as { __novaTicker?: NodeJS.Timeout };

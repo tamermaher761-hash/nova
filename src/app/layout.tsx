@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-sans-arabic/600.css";
 import "./globals.css";
 import { Suspense } from "react";
 import { LocaleShell } from "@/components/shell/locale-shell";
+import { ErrorReporter } from "@/components/site/error-reporter";
 
 export const metadata: Metadata = {
   title: { default: "Oplex", template: "%s · Oplex" },
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <img src="/brand/oplex.png" alt="" className="nova-splash-logo" width={150} height={150} />
           <p className="nova-splash-name">OPLEX</p>
         </div>
+        <ErrorReporter />
         <Suspense fallback={null}>
           <LocaleShell>{children}</LocaleShell>
         </Suspense>

@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { db } from "@/server/db/client";
 import { clientIp, isUnblockable } from "./ip";
+import { logError } from "@/server/admin/errors";
 
 /**
  * The shield. Three small pieces that work together:
@@ -33,7 +34,7 @@ export async function recordEvent(kind: ShieldEventKind, o: { ip?: string | null
     }
     if (Math.random() < 0.01) void db.securityEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 30 * 86_400_000) } } }).catch(() => undefined);
   } catch (e) {
-    console.warn("[shield] couldn't write an event:", (e as Error)?.message ?? e);
+    logError({ source: "SYSTEM", level: "WARN", message: `could not write a security event: ${(e as Error)?.message ?? e}`, detail: { step: "shield" } });
   }
 }
 
@@ -69,7 +70,7 @@ export async function throttle(key: string, limit: number, windowMs: number): Pr
     if (Math.random() < 0.005) void db.throttle.deleteMany({ where: { windowStart: { lt: new Date(Date.now() - 2 * 86_400_000) } } }).catch(() => undefined);
     return { ok: count <= limit, count, retryAfterMs: count <= limit ? 0 : Math.max(1000, windowMs - age) };
   } catch (e) {
-    console.warn("[shield] throttle skipped:", (e as Error)?.message ?? e);
+    logError({ source: "SYSTEM", level: "WARN", message: `rate limiting skipped (database): ${(e as Error)?.message ?? e}`, detail: { step: "throttle" } });
     return { ok: true, count: 0, retryAfterMs: 0 };
   }
 }

@@ -34,6 +34,7 @@ import { DateTime } from "luxon";
 import { env } from "@/lib/env";
 import { db } from "@/server/db/client";
 import { getPreferences } from "@/server/services/preference.service";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Short-term context = every message since the rolling summary ends (older ones live IN the summary,
@@ -220,6 +221,7 @@ export async function runChatTurn(opts: {
   let providerOptions = opts.providerOptions;
   const run = (extra: ModelMessage[], label: string, everything = false, noTools = false) =>
     streamText({
+      onError: ({ error }) => logStreamError(error, opts.ctx.userId), // the model's own failure, with its status code (what went wrong, not just that something did)
       model: opts.model,
       system: everything ? systemFull : system,
       messages: [...modelMessages, ...extra],
@@ -340,7 +342,7 @@ export async function runChatTurn(opts: {
           void (async () => {
             const { getLearnModel } = await import("./model");
             await learnAfterTurn({ ctx, conversationId: conversation.id, model: getLearnModel(), userText: text, replyText, turnId });
-          })().catch((e) => console.warn("[learn] skipped:", e?.message ?? e));
+          })().catch((e) => logError({ source: "AI", level: "WARN", message: `learning skipped: ${(e as Error)?.message ?? e}`, detail: { step: "learn" } }));
         }
       },
     }),
@@ -420,14 +422,24 @@ function limitMessage(): string | null {
   return `⏳ خلص حدّ الدقيقة بالخطة المجانية. جرّب بعد ${waitText(n.waitMs)}.`;
 }
 
+/** The real failure of a model request, as it happened (the status code and the provider's own words). */
+function logStreamError(error: unknown, userId?: string) {
+  if (APICallError.isInstance(error)) {
+    const body = typeof error.responseBody === "string" ? error.responseBody.slice(0, 200) : undefined;
+    logError({ source: "AI", level: error.statusCode === 429 ? "WARN" : "ERROR", message: `provider ${error.statusCode ?? "?"}: ${error.message}`, userId, detail: { status: error.statusCode, step: "chat", body } });
+  } else if (error instanceof Error && /^(An error occurred\.?|No output generated.*)$/.test(error.message)) {
+    // a wrapper of something already recorded
+  } else logError({ source: "AI", message: `model stream failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`, error, userId, detail: { step: "chat" } });
+}
+
 export function friendlyModelError(error: unknown): string {
   const limited = limitMessage();
   if (limited) {
-    console.error(`[chat] rate limited: ${limited}`);
+    logError({ source: "AI", level: "WARN", message: `rate limited: ${limited}`, detail: { step: "chat" } });
     return limited;
   }
   if (APICallError.isInstance(error)) {
-    console.error(`[chat] provider ${error.statusCode}: ${error.message}`);
+    logError({ source: "AI", message: `provider ${error.statusCode}: ${error.message}`, detail: { status: error.statusCode, step: "chat" } });
     if (error.statusCode === 400 && /browser|search/i.test(`${error.message} ${error.responseBody ?? ""}`)) {
       markWebSearchUnavailable();
       return "🔎 البحث عالنت مش مدعوم مع هالموديل — وقّفته. ابعت رسالتك كمان مرة.";
@@ -443,7 +455,8 @@ export function friendlyModelError(error: unknown): string {
         return "⏳ خلص حد الدقيقة بالخطة المجانية عند مزوّد الـAI. استنى دقيقة وجرّب — أو رقّي الحساب عشان ما يصير هيك.";
     }
   } else {
-    console.error("[chat] model error", error);
+    // wrappers like «An error occurred» / «No output generated» follow a real failure that onError already recorded
+    if (!(error instanceof Error && (/^(An error occurred\.?|No output generated.*)$/.test(error.message) || /[؀-ۿ]/.test(error.message)))) logError({ source: "AI", message: `model error: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`, error, detail: { step: "chat" } });
   }
   if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
     return "⏱️ الرد أخد وقت طويل فوقّفته. جرّب تقسم الطلب أو أعد المحاولة.";

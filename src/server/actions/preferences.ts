@@ -7,6 +7,7 @@ import { db } from "@/server/db/client";
 import { setTimezone, updatePreferences } from "@/server/services/preference.service";
 import { isOffensiveName, OFFENSIVE_NAME_MESSAGE } from "@/lib/validation/assistant-name";
 import { PreferencesSchema, preferencesFromFormData } from "@/lib/validation/preferences";
+import { logError } from "@/server/admin/errors";
 
 const TimezoneSchema = z.string().min(1).max(64).refine((tz) => IANAZone.isValidZone(tz), "Invalid timezone");
 
@@ -57,7 +58,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   try {
     await updatePreferences(user.id, parsed.data);
   } catch (error) {
-    console.error("[settings] save failed", error);
+    logError({ source: "SERVER", message: `saving settings failed: ${error instanceof Error ? error.message : String(error)}`, error, path: "/settings" });
     return { status: "error", message: "ما قدرنا نحفظ الإعدادات. حاول مرة ثانية." };
   }
   refresh(); // re-render dashboard etc. with the new timezone

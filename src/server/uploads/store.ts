@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { db } from "@/server/db/client";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Photos the user sends live on disk (never in the database, never re-sent to the model): the chat shows them from
@@ -59,7 +60,7 @@ export async function saveImage(userId: string, buf: Buffer): Promise<{ id: stri
       await supaPut(c, objectPath(userId, id), buf, mediaType);
       return { id, mediaType };
     } catch (e) {
-      console.warn("[uploads] storage bucket failed, keeping the photo in the database:", (e as Error)?.message ?? e);
+      logError({ source: "STORAGE", level: "WARN", message: `storage bucket failed, the photo went to the database: ${(e as Error)?.message ?? e}`, detail: { where: "bucket" } });
     }
   } else {
     try {
@@ -67,7 +68,7 @@ export async function saveImage(userId: string, buf: Buffer): Promise<{ id: stri
       await writeFile(path.join(dir(userId), id), buf);
       return { id, mediaType };
     } catch (e) {
-      console.warn("[uploads] no writable disk, keeping the photo in the database:", (e as Error)?.message ?? e);
+      logError({ source: "STORAGE", level: "WARN", message: `no writable disk, the photo went to the database: ${(e as Error)?.message ?? e}`, detail: { where: "disk" } });
     }
   }
   await db.upload.create({ data: { id, userId, mediaType, data: new Uint8Array(buf) } });

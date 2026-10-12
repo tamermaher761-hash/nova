@@ -6,6 +6,7 @@ import { addCredits, decidePaymentRequest, grantPro } from "@/server/billing/cre
 import { findUserByEmail } from "@/server/billing/admin";
 import { db } from "@/server/db/client";
 import { MAINTENANCE_PAGE_KEYS } from "@/lib/maintenance-pages";
+import { clearErrors, deleteError, resolveError } from "@/server/admin/errors";
 import { audit, saveSettings, SETTING_DEFAULTS, type RuntimeSettings } from "@/server/admin/settings";
 import net from "node:net";
 import { dropBlockedCache } from "@/server/security/shield";
@@ -22,6 +23,24 @@ async function requireAdmin() {
 export type AdminResult = { status: "idle" } | { status: "ok"; message: string } | { status: "error"; message: string };
 const ok = (message: string): AdminResult => ({ status: "ok", message });
 const fail = (message: string): AdminResult => ({ status: "error", message });
+
+/** The error log: mark a problem solved (it reopens by itself if it happens again), delete it, or clear the list. */
+export async function resolveErrorAction(id: string, resolved: boolean) {
+  await requireAdmin();
+  await resolveError(id, resolved);
+  refresh();
+}
+export async function deleteErrorAction(id: string) {
+  await requireAdmin();
+  await deleteError(id);
+  refresh();
+}
+export async function clearErrorsAction(mode: "resolved" | "all") {
+  const admin = await requireAdmin();
+  const r = await clearErrors(mode);
+  await audit(admin.email, "errors.clear", mode, String(r.count));
+  refresh();
+}
 
 /** Approve or reject a «I paid» request (the owner checked the transfer first). */
 export async function decideRequestAction(id: string, approve: boolean) {

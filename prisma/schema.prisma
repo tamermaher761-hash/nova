@@ -1055,3 +1055,25 @@ model Upload {
   @@index([userId, createdAt])
   @@map("upload")
 }
+
+/// What went wrong on the site and with the AI (the owner reads it in /admin/errors). One row per distinct problem, with a counter.
+model ErrorLog {
+  id          String    @id @default(cuid())
+  /// Hash of source + level + the message with numbers blanked: the same problem is the same row.
+  fingerprint String    @unique
+  source      String // SERVER | AI | CLIENT | EMAIL | STORAGE | SYSTEM
+  level       String    @default("ERROR") // ERROR | WARN
+  message     String
+  stack       String?
+  path        String?
+  userId      String?
+  detail      Json?
+  count       Int       @default(1)
+  firstAt     DateTime  @default(now())
+  lastAt      DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([lastAt(sort: Desc)])
+  @@index([source, lastAt(sort: Desc)])
+  @@map("error_log")
+}

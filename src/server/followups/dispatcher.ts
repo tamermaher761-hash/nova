@@ -10,6 +10,7 @@ import { getMainConversation } from "@/server/services/conversation.service";
 import { composeFollowUp } from "./compose";
 import { assertTransition } from "./state-machine";
 import { briefingText, buildBriefing } from "@/server/planning/planner";
+import { logError } from "@/server/admin/errors";
 
 /**
  * The proactive engine's heartbeat. Called every ~30s by the scheduler.
@@ -212,7 +213,7 @@ export async function processDueFollowUps(now = new Date(), workerId = "worker",
       body: texts.join("\n"),
       url: "/chat",
       tag: `nova-${toSend[0].id}`,
-    }).catch((e) => console.error("[push] dispatcher", e));
+    }).catch((e) => logError({ source: "SYSTEM", message: `push dispatcher failed: ${(e as Error)?.message ?? e}`, error: e, detail: { step: "push" } }));
     stats.sent += toSend.length;
   }
   return stats;

@@ -4,6 +4,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { guard, recordEvent } from "@/server/security/shield";
 import { clientIp } from "@/server/security/ip";
 import { MAX_IMAGE_BYTES, isBadImage, saveImage, uploadUrl } from "@/server/uploads/store";
+import { logError } from "@/server/admin/errors";
 
 /** POST /api/uploads (multipart, field "file") — one photo. Returns { id, url, mediaType }. The browser shrinks photos first. */
 export const POST = withUser(async (ctx, req: NextRequest) => {
@@ -19,7 +20,7 @@ export const POST = withUser(async (ctx, req: NextRequest) => {
     return NextResponse.json({ id, url: uploadUrl(id), mediaType });
   } catch (e) {
     if (!isBadImage(e)) {
-      console.error("[uploads] could not store a photo:", e);
+      logError({ source: "STORAGE", message: `could not store a photo: ${(e as Error)?.message ?? e}`, error: e, userId: ctx.userId });
       return NextResponse.json({ error: "STORAGE_FAILED" }, { status: 500 }); // our problem, not the photo's
     }
     await recordEvent("upload_rejected", { ip: clientIp(req.headers), userId: ctx.userId, detail: `${file.type || "?"} ${file.size}B` });

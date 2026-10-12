@@ -1063,4 +1063,7 @@ export const EN: Record<string, string> = {
   "الصور والفيديو مش متاحة بالمحادثة المخفية.": "Photos and video aren't available in a hidden chat.",
   "محادثة مخفية: ما بتنحفظ، ما بتنتذكّر، وما بتشوف تقويمك أو مهامك. بتنمسح بعد ساعتين.": "Hidden chat: it isn't saved, nothing is remembered, and it can't see your calendar or tasks. It's erased after two hours.",
   "إنهاء ومسح الآن": "End and erase now",
+  "جرّب كمان مرة": "Try again",
+  "صار خطأ بهالصفحة": "Something went wrong on this page",
+  "ما انحفظ شي ضايع. جرّب كمان مرة، وإذا بضل بنكون عرفنا بالمشكلة.": "Nothing was lost. Try again, and if it persists we already know about the problem.",
 };

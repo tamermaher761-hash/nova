@@ -7,6 +7,7 @@ import type { ServiceContext } from "@/server/services/context";
 import { rankByRelevance } from "@/server/ai/memory-select";
 import { estTokens } from "@/server/ai/context-select";
 import { recordLlmCall, type UsageKind } from "@/server/ai/usage";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Oplex learns in the background, after the reply is already on screen:
@@ -82,10 +83,10 @@ export async function learnAfterTurn(opts: LearnOpts) {
     const batch = pendingFacts.get(ctx.userId) ?? [];
     if (prefs.autoMemory && prefs.memoryEnabled && batch.length && (batch.length >= MEMORY_BATCH || PERSONAL_CUE.test(opts.userText))) {
       pendingFacts.set(ctx.userId, []);
-      await extractMemories(opts, batch).catch((e) => console.warn("[learn] memory", e?.message ?? e));
+      await extractMemories(opts, batch).catch((e) => logError({ source: "AI", level: "WARN", message: `memory extraction failed: ${e?.message ?? e}`, detail: { step: "learn" } }));
     }
-    await refreshStyle(opts, prefs.styleUpdatedAt).catch((e) => console.warn("[learn] style", e?.message ?? e));
-    await foldSummary(opts).catch((e) => console.warn("[learn] summary", e?.message ?? e));
+    await refreshStyle(opts, prefs.styleUpdatedAt).catch((e) => logError({ source: "AI", level: "WARN", message: `style profile failed: ${e?.message ?? e}`, detail: { step: "learn" } }));
+    await foldSummary(opts).catch((e) => logError({ source: "AI", level: "WARN", message: `summary failed: ${e?.message ?? e}`, detail: { step: "learn" } }));
   } finally {
     running.delete(ctx.userId);
   }

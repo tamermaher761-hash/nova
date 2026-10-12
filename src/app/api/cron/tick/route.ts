@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { processDueFollowUps } from "@/server/followups/dispatcher";
 import { purgeStaleIncognito } from "@/server/services/conversation.service";
+import { logError } from "@/server/admin/errors";
+import { purgeOldErrors } from "@/server/admin/errors";
 
 function authorized(req: NextRequest) {
   if (!env.CRON_SECRET) return false;
@@ -25,10 +27,11 @@ export async function POST(req: NextRequest) {
   try {
     const stats = await processDueFollowUps(new Date(), `tick-${process.pid}`);
     await purgeStaleIncognito().catch(() => undefined); // hidden chats that sat idle are erased
+    await purgeOldErrors().catch(() => undefined); // the error log keeps 30 days (7 once solved)
     if (stats.sent || stats.retried || stats.expired) console.log("[scheduler]", stats);
     return NextResponse.json(stats);
   } catch (e) {
-    console.error("[scheduler] tick failed", e);
+    logError({ source: "SYSTEM", message: `scheduler tick failed: ${(e as Error)?.message ?? e}`, error: e, detail: { step: "tick" } });
     return NextResponse.json({ error: "TICK_FAILED" }, { status: 500 });
   } finally {
     running = false;

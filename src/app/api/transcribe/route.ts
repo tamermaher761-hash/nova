@@ -4,6 +4,7 @@ import { withUser } from "@/server/http";
 import { guard, throttle, recordEvent } from "@/server/security/shield";
 import { clientIp } from "@/server/security/ip";
 import { AiNotConfiguredError, getTranscribeModel, getVoiceTranscribeModel } from "@/server/ai/model";
+import { logError } from "@/server/admin/errors";
 
 /** Whisper invents these when it is given silence or music. */
 const PHANTOM = /^\W*(thank you(?: for watching)?|thanks for watching|bye|you|subtitles? by .*|amara\.org.*|شكرا للمشاهدة|شكراً للمشاهدة|اشتركوا في القناة|ترجمة نانسي قنقر|ترجمة .*|♪+)\W*$/i;
@@ -47,7 +48,7 @@ export const POST = withUser(async (ctx, req: NextRequest) => {
     const junk = voice ? text.length < 2 || PHANTOM_VOICE.test(text) : !text || text.length < 6 || PHANTOM.test(text);
     return NextResponse.json({ text: junk ? "" : text.slice(0, 5000) });
   } catch (e) {
-    console.warn("[transcribe] failed:", (e as Error)?.message ?? e);
+    logError({ source: "AI", message: `speech-to-text failed: ${(e as Error)?.message ?? e}`, error: e, userId: ctx.userId, detail: { step: "transcribe" } });
     return NextResponse.json({ error: "FAILED" }, { status: 502 });
   }
 });

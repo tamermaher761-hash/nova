@@ -7,6 +7,7 @@ import { APICallError } from "ai";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { env } from "@/lib/env";
 import { rateLimitWaitMs, sleep } from "./retry";
+import { logError } from "@/server/admin/errors";
 
 const DEFAULT_MODEL = {
   google: "gemini-flash-latest",
@@ -107,7 +108,7 @@ export function withFallback(models: LanguageModelV4[], patientMs = 0): Language
         } catch (e) {
           const w = m === primary ? rateLimitWaitMs(e) : null;
           if (!patientMs || w === null || w > patientMs || isGone(e)) throw e;
-          console.warn(`[ai] ${m.modelId} rate-limited → waiting ${Math.round(w / 1000)}s instead of using a weaker model`);
+          logError({ source: "AI", level: "WARN", message: `${m.modelId} rate-limited, waiting ${Math.round(w / 1000)}s instead of using a weaker model`, detail: { model: m.modelId } });
           await sleep(w + 300);
           return await fn(m);
         }
@@ -115,13 +116,13 @@ export function withFallback(models: LanguageModelV4[], patientMs = 0): Language
         last = e;
         if (isGone(e)) {
           goneModels.add(m.modelId);
-          console.warn(`[ai] ${m.modelId} isn't available on this account → skipping it`);
+          logError({ source: "AI", level: "WARN", message: `${m.modelId} is not available on this account, skipped`, detail: { model: m.modelId } });
           continue;
         }
         if (!isRateLimit(e)) throw e;
         noteLimit(e, m.modelId, noted);
         noted = true;
-        console.warn(`[ai] ${m.modelId} is rate-limited → trying the next model (${String((e as Error)?.message ?? e).slice(0, 220)})`);
+        logError({ source: "AI", level: "WARN", message: `${m.modelId} rate-limited, trying the next model: ${String((e as Error)?.message ?? e).slice(0, 220)}`, detail: { model: m.modelId } });
       }
     }
     throw last;

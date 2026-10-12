@@ -2,6 +2,7 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { isMostlyArabic } from "@/lib/speech";
+import { logError } from "@/server/admin/errors";
 
 /**
  * Text → speech with a neural voice (the browser's own voices are the fallback, decided by the caller).
@@ -39,7 +40,7 @@ export async function synthesize(text: string, voice: Voice): Promise<Speech> {
   }
   if (r.ok) return { ok: true, audio: await r.arrayBuffer(), type: r.headers.get("content-type") ?? "audio/wav" };
   const detail = (await r.text().catch(() => "")).slice(0, 300);
-  console.warn(`[tts] ${r.status}: ${detail}`);
+  logError({ source: "AI", level: "WARN", message: `voice (tts) answered ${r.status}: ${detail}`, detail: { status: r.status, step: "tts" } });
   if (/terms/i.test(detail)) return { ok: false, status: 503, reason: "TERMS" };
   if (r.status === 429) return { ok: false, status: 429, reason: "RATE_LIMITED" };
   return { ok: false, status: 502, reason: "FAILED" };

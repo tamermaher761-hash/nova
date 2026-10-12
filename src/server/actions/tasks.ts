@@ -10,6 +10,7 @@ import {
   updateTask,
 } from "@/server/services/task.service";
 import { taskFromFormData } from "@/lib/validation/task";
+import { logError } from "@/server/admin/errors";
 
 export type TaskFormState =
   | { status: "idle" }
@@ -19,7 +20,7 @@ export type TaskFormState =
 function toState(error: unknown): TaskFormState {
   if (error instanceof ValidationError) return { status: "error", message: "راجع الحقول.", fieldErrors: error.fieldErrors };
   if (error instanceof NotFoundError) return { status: "error", message: "المهمة مش موجودة." };
-  console.error("[tasks] action failed", error);
+  logError({ source: "SERVER", message: `tasks action failed: ${error instanceof Error ? error.message : String(error)}`, error, path: "/tasks" });
   return { status: "error", message: "صار خطأ. حاول مرة ثانية." };
 }
 
