@@ -33,6 +33,7 @@ export async function recall(ctx: ServiceContext, o: { query: string; person?: s
   const messageWhere = (mode: "all" | "any") => ({
     userId: ctx.userId,
     role: { in: ["USER", "ASSISTANT"] as ("USER" | "ASSISTANT")[] },
+    conversation: { incognito: false }, // hidden chats are not part of what Oplex remembers
     ...(range ? { createdAt: range } : {}),
     ...(ws.length ? (mode === "all" ? { AND: ws.map((w) => ({ content: { contains: w, mode: "insensitive" as const } })) } : any(["content"])) : {}),
   });

@@ -1058,4 +1058,9 @@ export const EN: Record<string, string> = {
   "انتهت جلستك. سجّل دخول وجرّب كمان مرة.": "Your session ended. Sign in and try again.",
   "ما قدرت أحفظ الصورة عالسيرفر. جرّب كمان مرة بعد شوي.": "I couldn't save the photo on the server. Try again in a moment.",
   "ما قدرت أقرأ هالصورة. إذا هي HEIC (آيفون)، غيّر الكاميرا لـ «الأكثر توافقاً» أو جرّب صورة ثانية.": "I couldn't read this photo. If it's HEIC (iPhone), set the camera to “Most Compatible” or try another photo.",
+  "محادثة مخفية": "Hidden chat",
+  "ما بتنحفظ، ما بتنتذكّر، وبتنمسح لحالها": "Not saved, not remembered, and erased by itself",
+  "الصور والفيديو مش متاحة بالمحادثة المخفية.": "Photos and video aren't available in a hidden chat.",
+  "محادثة مخفية: ما بتنحفظ، ما بتنتذكّر، وما بتشوف تقويمك أو مهامك. بتنمسح بعد ساعتين.": "Hidden chat: it isn't saved, nothing is remembered, and it can't see your calendar or tasks. It's erased after two hours.",
+  "إنهاء ومسح الآن": "End and erase now",
 };

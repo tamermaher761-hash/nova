@@ -52,6 +52,8 @@ export async function buildPrompt(
     full?: boolean;
     /** Which system prompt: "mini" (greeting/ack), "lite" (chat, knowledge, study) or "organizer" (agenda rules). Default organizer. */
     tier?: "mini" | "lite" | "organizer";
+    /** A hidden chat: none of the person's data (memories, calendar, tasks, goals, places) is read or sent. */
+    incognito?: boolean;
     /** Transcriptions of the photos sent with THIS message ("[صورة 1] …"), already formatted. */
     photos?: string;
     /** Math / teacher / photo instructions for THIS message (context-select.modeInstructions). */
@@ -72,15 +74,16 @@ export async function buildPrompt(
 
   const lastDay = intent.days[intent.days.length - 1];
   const horizon = lastDay ? Math.max(14, Math.ceil(DateTime.fromISO(lastDay, { zone: ctx.timezone }).diff(now.startOf("day"), "days").days) + 1) : 14;
+  const isPrivate = extra.incognito === true;
   const [prefs, upcoming, openTasks, activeReminders, waiting, memories, goals, places] = await Promise.all([
     getPreferences(ctx.userId),
-    events.upcomingEvents(ctx, Math.min(horizon, 45), full ? (extra.lean ? 12 : 20) : 60),
-    tasks.listTasks(ctx, "all"),
-    reminders.listActiveReminders(ctx),
-    awaitingFollowUps(ctx.userId),
-    memory.listMemories(ctx),
-    listGoals(ctx),
-    listPlaces(ctx.userId),
+    isPrivate ? [] : events.upcomingEvents(ctx, Math.min(horizon, 45), full ? (extra.lean ? 12 : 20) : 60),
+    isPrivate ? [] : tasks.listTasks(ctx, "all"),
+    isPrivate ? [] : reminders.listActiveReminders(ctx),
+    isPrivate ? [] : awaitingFollowUps(ctx.userId),
+    isPrivate ? [] : memory.listMemories(ctx),
+    isPrivate ? [] : listGoals(ctx),
+    isPrivate ? [] : listPlaces(ctx.userId),
   ]);
   const kw = intent.keywords;
   // One shared verb ("أشتري") isn't a match: with a longer message, a title must share two words (score ≥ 4) to count.

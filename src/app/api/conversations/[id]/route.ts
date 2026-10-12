@@ -14,7 +14,7 @@ export const PATCH = withUser(async (ctx, req: NextRequest, { params }: Ctx) => 
   return NextResponse.json({ ...(body.data.title ? { title: await renameConversation(ctx.userId, id, body.data.title) } : {}), ...(body.data.pinned !== undefined ? { pinned: body.data.pinned } : {}) });
 });
 
-/** DELETE /api/conversations/:id — archive (hidden from the list; the user's data policy is unchanged). */
+/** DELETE /api/conversations/:id — archive (hidden from the list; the user's data policy is unchanged). A hidden chat is erased instead. */
 export const DELETE = withUser(async (ctx, _req: NextRequest, { params }: Ctx) => {
   const { id } = await params;
   await archiveConversation(ctx.userId, id);

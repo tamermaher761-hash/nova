@@ -6,7 +6,7 @@ import { markStyle, useAssistantName } from "@/lib/assistant-name";
 import { useChat } from "@ai-sdk/react";
 import { useRouter } from "next/navigation";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
-import { ArrowDown, ArrowUp, AudioLines, Camera, ImagePlus, Mic, Square, Video, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Camera, Ghost, ImagePlus, Mic, Square, Video, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ToolPart } from "./tool-part";
 import { TypedMarkdown } from "./typed-markdown";
@@ -108,8 +108,11 @@ export function Chat({
   loadedAt,
   initialPrompt,
   userName,
+  incognito = false,
 }: {
   userName?: string;
+  /** A hidden chat: not saved in the list, nothing learned from it, no photos; erased after a while. */
+  incognito?: boolean;
   initialPrompt?: string; // from the dashboard's "ask Oplex" box (/chat?q=…)
   loadedAt: string; // server time when initialMessages were read
   conversationId: string;
@@ -358,6 +361,7 @@ export function Chat({
   };
 
   const addPhotos = async (all: File[]) => {
+    if (incognito) return flash(tx("الصور والفيديو مش متاحة بالمحادثة المخفية."));
     const video = all.find(isVideo);
     if (video) void addVideo(video);
     const files = all.filter((f) => !isVideo(f));
@@ -566,6 +570,25 @@ export function Chat({
     >
       {dragging && (
         <div className="nova-fade pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-2xl border border-dashed border-accent/50 bg-background/80 text-[15px] font-light text-accent">{tx("أفلت الصور هون (حتى 20)")}</div>
+      )}
+      {incognito && (
+        <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-line bg-foreground/[0.03] px-5 py-2 text-center text-[12.5px] font-light text-muted">
+          <span className="inline-flex items-center gap-2">
+            <Ghost className="size-[14px] text-accent" strokeWidth={1.6} aria-hidden />
+            {tx("محادثة مخفية: ما بتنحفظ، ما بتنتذكّر، وما بتشوف تقويمك أو مهامك. بتنمسح بعد ساعتين.")}
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              await fetch(`/api/conversations/${conversationId}`, { method: "DELETE" }).catch(() => undefined);
+              refreshChats();
+              router.push("/chat");
+            }}
+            className="rounded-full border border-line-strong px-3 py-1 text-[12px] text-foreground transition-colors hover:border-accent hover:text-accent"
+          >
+            {tx("إنهاء ومسح الآن")}
+          </button>
+        </div>
       )}
       <div ref={scrollRef} onScroll={onScroll} className="nova-scroll nova-edges flex-1 overflow-y-auto px-6 pb-12 pt-6 md:px-10">
         <div className="mx-auto flex max-w-2xl flex-col">
@@ -815,12 +838,16 @@ export function Chat({
 
           <div className="flex items-center justify-between px-2.5 pb-2.5 pt-0.5">
             <div className="flex items-center">
-              <button type="button" onClick={() => galleryRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("إرفاق صور أو فيديو (حتى 20)")} title={tx("إرفاق صور أو فيديو (حتى 20)")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
-                <ImagePlus className="size-[18px]" strokeWidth={1.5} aria-hidden />
-              </button>
-              <button type="button" onClick={() => cameraRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("تصوير بالكاميرا")} title={tx("تصوير بالكاميرا")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
-                <Camera className="size-[18px]" strokeWidth={1.5} aria-hidden />
-              </button>
+              {!incognito && (
+                <>
+                <button type="button" onClick={() => galleryRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("إرفاق صور أو فيديو (حتى 20)")} title={tx("إرفاق صور أو فيديو (حتى 20)")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
+                  <ImagePlus className="size-[18px]" strokeWidth={1.5} aria-hidden />
+                </button>
+                <button type="button" onClick={() => cameraRef.current?.click()} disabled={photos.length >= MAX_PHOTOS} aria-label={tx("تصوير بالكاميرا")} title={tx("تصوير بالكاميرا")} className="grid size-9 place-items-center rounded-full text-faint transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30">
+                  <Camera className="size-[18px]" strokeWidth={1.5} aria-hidden />
+                </button>
+                </>
+              )}
               <ModelPicker isPro={credits?.status.plan === "PRO"} disabled={busy} />
               {canDictate && (
                 <button

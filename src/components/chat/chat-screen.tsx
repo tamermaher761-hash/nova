@@ -33,7 +33,7 @@ export async function ChatScreen({ prompt, conversationId }: { prompt?: Promise<
 
   return (
     <ChatLayout hasMessages={messages.length > 0} conversationId={conversation.id}>
-      <Chat key={conversation.id} conversationId={conversation.id} initialMessages={messages} decisions={decisions} loadedAt={loadedAt} initialPrompt={initialPrompt} userName={ctx.name.split(" ")[0]} />
+      <Chat key={conversation.id} conversationId={conversation.id} initialMessages={messages} incognito={conversation.incognito} decisions={decisions} loadedAt={loadedAt} initialPrompt={initialPrompt} userName={ctx.name.split(" ")[0]} />
     </ChatLayout>
   );
 }

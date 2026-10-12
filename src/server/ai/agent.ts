@@ -103,7 +103,8 @@ export async function runChatTurn(opts: {
 
   // Regenerate / edit: undo the last exchange first (only Oplex's own replies and, for an edit, the user's last message).
   let text = opts.text;
-  let imageIdsIn = opts.imageIds ?? [];
+  const incognito = conversation.incognito; // a hidden chat: no memory in, none out, no calendar, no photos
+  let imageIdsIn = incognito ? [] : (opts.imageIds ?? []);
   let existingUserId: string | undefined;
   const readBefore = new Map<string, string | null>(); // photo id → what the vision model already read from it
   const frameInfo = new Map<string, { at: number; of: number }>((opts.frames ?? []).map((f) => [f.id, { at: f.at, of: f.of }]));
@@ -166,7 +167,9 @@ export async function runChatTurn(opts: {
 
   await getPreferences(ctx.userId); // creates the default row for a brand-new user (autoMemory defaults on)
   const prefs = await db.userPreference.findUnique({ where: { userId: ctx.userId }, select: { autoMemory: true, locationHistory: true } });
-  const tools = { ...buildTools(ctx, { conversationId: conversation.id, confirmationMode: opts.confirmationMode, autoMemory: prefs?.autoMemory ?? false }), ...(opts.extraTools ?? {}) };
+  const everyTool = { ...buildTools(ctx, { conversationId: conversation.id, confirmationMode: opts.confirmationMode, autoMemory: prefs?.autoMemory ?? false }), ...(opts.extraTools ?? {}) };
+  // Hidden chat: only tools that touch nothing of theirs (no calendar, tasks, memory, places, spending, past chats).
+  const tools = incognito ? (Object.fromEntries(Object.entries(everyTool).filter(([k]) => PRIVATE_TOOLS.has(k))) as typeof everyTool) : everyTool;
 
   // Old messages may not match current tool schemas → fall back to text-only history.
   let messages = [...history, userMessage];
@@ -189,7 +192,7 @@ export async function runChatTurn(opts: {
     hasPhotos: photos.length > 0,
     study,
   });
-  const tier = smart ? planned.tier : "organizer";
+  const tier = incognito ? "lite" : smart ? planned.tier : "organizer";
   const active: string[] | undefined = smart ? planned.tools : undefined; // undefined = every tool
   console.log(`[plan] ${smart ? planned.why : "all tools"} · ${smart ? planned.tools.length : allNames.length} tool(s)`);
 
@@ -199,7 +202,7 @@ export async function runChatTurn(opts: {
   let systemLite = "";
   let modelMessages: ModelMessage[] = [];
   const prepare = async (photoText?: string, modes?: string[]) => {
-    const built = await buildPrompt(ctx, { conversationSummary: conversation.summary, lean, query: text, recent: recentExchange(rawHistory), photos: photoText, modes, tier });
+    const built = await buildPrompt(ctx, { incognito, conversationSummary: conversation.summary, lean, query: text, recent: recentExchange(rawHistory), photos: photoText, modes, tier });
     system = built.system;
     systemFull = built.systemFor("organizer");
     systemLite = built.systemFor("lite");
@@ -208,7 +211,7 @@ export async function runChatTurn(opts: {
     modelMessages = await convertToModelMessages([...past, { id: userMessage.id, role: "user", parts: [{ type: "text", text: withContext(built.context, text) }] }]);
   };
   const langNote = languageDirective(text);
-  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(opts.voice ? [VOICE_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds, { voice: opts.voice })];
+  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(incognito ? [PRIVATE_RULE] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(opts.voice ? [VOICE_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds, { voice: opts.voice })];
   if (!photos.length) await prepare(undefined, modesFor());
 
   let abort = AbortSignal.timeout(budgetMs);
@@ -332,7 +335,7 @@ export async function runChatTurn(opts: {
         const fresh = all.filter((m) => !known.has(m.id));
         await saveMessages(ctx.userId, conversation.id, fresh);
         // Learn in the background (memories, writing style, long-term summary) — never delays the reply.
-        if (process.env.NODE_ENV !== "test") {
+        if (process.env.NODE_ENV !== "test" && !incognito) {
           const replyText = fresh.flatMap((m) => m.parts.map((p) => (p.type === "text" ? p.text : ""))).join(" ");
           void (async () => {
             const { getLearnModel } = await import("./model");
@@ -360,6 +363,10 @@ export function textifyPhotos(parts: UIMessage["parts"]): UIMessage["parts"] {
 }
 
 /** Oplex Pro: the same assistant, thinking harder. Added only when that model is picked. */
+/** The only tools a hidden chat has: they read nothing about the person. */
+const PRIVATE_TOOLS = new Set(["calculate", "get_weather", "check_link", "browser_search"]);
+const PRIVATE_RULE =
+  "HIDDEN CHAT: this conversation is not saved, nothing from it is remembered, and you cannot see their calendar, tasks, memories, places or spending here. Never claim you can. If they ask to add an event, a task, a reminder or to remember something, say it works in a normal chat (tap «محادثة جديدة»). Otherwise help exactly as usual.";
 const VOICE_RULE =
   "VOICE CALL: the person is TALKING to you and your answer is read aloud by a voice. Talk like a brilliant friend on a phone call — warm, quick, natural spoken sentences in their own dialect (Jordanian/Levantine Arabic if they speak Arabic). Usually 1–3 short sentences; get to the point first. NO markdown, lists, tables, headings, code, links, URLs, emojis or ids: say numbers, dates, money and formulas in words. If the real answer is long (steps, code, a table, a long list), say the gist in a few sentences and offer to put the details in the chat. Ask at most one short question back, only when you need it. Never say you are an AI or that you cannot hear. If something needs their confirmation, say you put it on the screen. If you did not catch what they said, ask them to repeat it briefly.";
 const PRO_RULE = "OPLEX PRO: take your time. Reason step by step before answering, check facts and numbers twice, cover edge cases, and give a thorough, well-structured answer — but stay as short as the question allows; never pad.";

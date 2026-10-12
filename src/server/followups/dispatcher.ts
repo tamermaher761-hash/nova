@@ -111,7 +111,7 @@ export async function processDueFollowUps(now = new Date(), workerId = "worker",
     const { start: dayStart } = localDayRange(prefs.timezone, now);
     const proactiveToday = await db.notification.count({ where: { userId, proactive: true, createdAt: { gte: dayStart }, status: { not: "SUPPRESSED" } } });
     const lastProactive = await db.notification.findFirst({ where: { userId, proactive: true }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-    const lastUserMsg = await db.message.findFirst({ where: { userId, role: "USER" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+    const lastUserMsg = await db.message.findFirst({ where: { userId, role: "USER", conversation: { incognito: false } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
     const activeUntil = lastUserMsg && lastUserMsg.createdAt <= now ? new Date(lastUserMsg.createdAt.getTime() + CHAT_ACTIVE_MS) : null;
     const gapUntil = lastProactive ? new Date(lastProactive.createdAt.getTime() + prefs.minMinutesBetweenProactive * 60_000) : null;
 

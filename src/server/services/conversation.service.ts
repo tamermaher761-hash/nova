@@ -12,7 +12,7 @@ import { NotFoundError } from "@/server/errors";
  */
 export async function getMainConversation(userId: string) {
   const existing = await db.conversation.findFirst({
-    where: { userId, archivedAt: null },
+    where: { userId, archivedAt: null, incognito: false },
     orderBy: { updatedAt: "desc" },
   });
   return existing ?? db.conversation.create({ data: { userId } });
@@ -67,7 +67,7 @@ export async function saveMessages(userId: string, conversationId: string, messa
 
 export async function listConversations(userId: string) {
   const rows = await db.conversation.findMany({
-    where: { userId, archivedAt: null },
+    where: { userId, archivedAt: null, incognito: false },
     orderBy: { updatedAt: "desc" },
     take: 50,
     select: { id: true, title: true, updatedAt: true, _count: { select: { messages: true } } },
@@ -79,13 +79,31 @@ export async function listConversations(userId: string) {
 export async function getConversation(userId: string, id: string) {
   const c = await db.conversation.findFirst({ where: { id, userId, archivedAt: null } });
   if (!c) throw new NotFoundError("Conversation");
+  if (c.incognito && Date.now() - c.updatedAt.getTime() > INCOGNITO_TTL_MS) {
+    await db.conversation.deleteMany({ where: { id, userId } }); // a hidden chat that sat idle is gone, even if nobody swept it yet
+    throw new NotFoundError("Conversation");
+  }
   return c;
 }
 
+/** A hidden chat is deleted for good after this long without a message. */
+export const INCOGNITO_TTL_MS = 2 * 3600_000;
+
+/** Delete every hidden chat (and, with it, its messages) that has been idle too long. Called by the scheduler and when a new one starts. */
+export async function purgeStaleIncognito(now = new Date(), userId?: string): Promise<number> {
+  const r = await db.conversation.deleteMany({ where: { incognito: true, updatedAt: { lt: new Date(now.getTime() - INCOGNITO_TTL_MS) }, ...(userId ? { userId } : {}) } });
+  return r.count;
+}
+
 /** New chat — reuses the latest one if it's still empty (no piles of blank chats). */
-export async function createConversation(userId: string) {
+export async function createConversation(userId: string, o: { incognito?: boolean } = {}) {
+  if (o.incognito) {
+    await purgeStaleIncognito(new Date(), userId);
+    const empty = await db.conversation.findFirst({ where: { userId, incognito: true, messages: { none: {} } } });
+    return empty ?? db.conversation.create({ data: { userId, incognito: true } });
+  }
   const latest = await db.conversation.findFirst({
-    where: { userId, archivedAt: null },
+    where: { userId, archivedAt: null, incognito: false },
     orderBy: { updatedAt: "desc" },
     include: { _count: { select: { messages: true } } },
   });
@@ -100,6 +118,8 @@ export async function ensureTitle(userId: string, conversationId: string, firstT
 }
 
 export async function archiveConversation(userId: string, id: string) {
+  const hidden = await db.conversation.deleteMany({ where: { id, userId, incognito: true } }); // a hidden chat is not archived: it is erased
+  if (hidden.count) return;
   const r = await db.conversation.updateMany({ where: { id, userId, archivedAt: null }, data: { archivedAt: new Date() } });
   if (!r.count) throw new NotFoundError("Conversation");
 }
@@ -151,19 +171,19 @@ export async function searchConversations(userId: string, q?: string, limit = 40
   if (!words.length) {
     const sel = { id: true, title: true, updatedAt: true, pinnedAt: true } as const;
     const [pinned, recent] = await Promise.all([
-      db.conversation.findMany({ where: { userId, archivedAt: null, pinnedAt: { not: null } }, orderBy: { pinnedAt: "desc" }, take: 20, select: sel }),
-      db.conversation.findMany({ where: { userId, archivedAt: null, pinnedAt: null, messages: { some: {} } }, orderBy: { updatedAt: "desc" }, take: limit, select: sel }),
+      db.conversation.findMany({ where: { userId, archivedAt: null, incognito: false, pinnedAt: { not: null } }, orderBy: { pinnedAt: "desc" }, take: 20, select: sel }),
+      db.conversation.findMany({ where: { userId, archivedAt: null, incognito: false, pinnedAt: null, messages: { some: {} } }, orderBy: { updatedAt: "desc" }, take: limit, select: sel }),
     ]);
     return [...pinned, ...recent].map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt.toISOString(), ...(c.pinnedAt ? { pinned: true } : {}) }));
   }
   const byTitle = await db.conversation.findMany({
-    where: { userId, archivedAt: null, AND: words.map((w) => ({ title: { contains: w, mode: "insensitive" } })) },
+    where: { userId, archivedAt: null, incognito: false, AND: words.map((w) => ({ title: { contains: w, mode: "insensitive" } })) },
     orderBy: { updatedAt: "desc" },
     take: limit,
     select: { id: true, title: true, updatedAt: true, pinnedAt: true },
   });
   const hits = await db.message.findMany({
-    where: { userId, role: { in: ["USER", "ASSISTANT"] }, conversation: { archivedAt: null }, AND: words.map((w) => ({ content: { contains: w, mode: "insensitive" } })) },
+    where: { userId, role: { in: ["USER", "ASSISTANT"] }, conversation: { archivedAt: null, incognito: false }, AND: words.map((w) => ({ content: { contains: w, mode: "insensitive" } })) },
     orderBy: { createdAt: "desc" },
     take: 200,
     select: { conversationId: true, content: true, conversation: { select: { id: true, title: true, updatedAt: true, pinnedAt: true } } },

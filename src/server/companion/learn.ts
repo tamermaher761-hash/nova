@@ -122,9 +122,9 @@ async function extractMemories(opts: LearnOpts, userMessages: string[]) {
 
 async function refreshStyle(opts: LearnOpts, since: Date | null) {
   const { ctx } = opts;
-  const newMsgs = await db.message.count({ where: { userId: ctx.userId, role: "USER", ...(since ? { createdAt: { gt: since } } : {}) } });
+  const newMsgs = await db.message.count({ where: { userId: ctx.userId, role: "USER", conversation: { incognito: false }, ...(since ? { createdAt: { gt: since } } : {}) } });
   if (newMsgs < (since ? STYLE_EVERY : 6)) return;
-  const sample = await db.message.findMany({ where: { userId: ctx.userId, role: "USER" }, orderBy: { createdAt: "desc" }, take: 40, select: { content: true } });
+  const sample = await db.message.findMany({ where: { userId: ctx.userId, role: "USER", conversation: { incognito: false } }, orderBy: { createdAt: "desc" }, take: 40, select: { content: true } });
   const text = await ask(opts, "style_profile", {
     system:
       "Describe HOW this person writes so an assistant can mirror it. Cover: language/dialect, typical length, formality, humor, emoji use, punctuation, recurring words or expressions, what tone they seem to like back. " +

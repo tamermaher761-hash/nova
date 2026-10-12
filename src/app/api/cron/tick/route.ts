@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { processDueFollowUps } from "@/server/followups/dispatcher";
+import { purgeStaleIncognito } from "@/server/services/conversation.service";
 
 function authorized(req: NextRequest) {
   if (!env.CRON_SECRET) return false;
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
   running = true;
   try {
     const stats = await processDueFollowUps(new Date(), `tick-${process.pid}`);
+    await purgeStaleIncognito().catch(() => undefined); // hidden chats that sat idle are erased
     if (stats.sent || stats.retried || stats.expired) console.log("[scheduler]", stats);
     return NextResponse.json(stats);
   } catch (e) {

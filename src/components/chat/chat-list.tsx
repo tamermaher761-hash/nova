@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Check, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, Ghost, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 
 type Item = { id: string; title: string | null; updatedAt: string; snippet?: string; pinned?: boolean };
@@ -18,12 +18,12 @@ const groupOf = (c: Item) => (c.pinned ? "مثبّتة" : bucket(c.updatedAt));
 /** Start a new chat and open it (shared by the full list and the minimised rail). */
 export function useNewChat(onNavigate?: () => void) {
   const router = useRouter();
-  return useCallback(async () => {
+  return useCallback(async (o: { incognito?: boolean } = {}) => {
     // fade the current chat out, swap, fade the new one in (the CSS is on [data-chat-surface])
     const root = document.documentElement;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!calm) root.dataset.chatFade = "out";
-    const [r] = await Promise.all([fetch("/api/conversations", { method: "POST" }).catch(() => null), new Promise((ok) => setTimeout(ok, calm ? 0 : 260))]);
+    const [r] = await Promise.all([fetch("/api/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ incognito: o.incognito === true }) }).catch(() => null), new Promise((ok) => setTimeout(ok, calm ? 0 : 260))]);
     if (!r?.ok) {
       delete root.dataset.chatFade;
       return;
@@ -88,11 +88,20 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <button
         type="button"
-        onClick={newChat}
+        onClick={() => void newChat()}
         className="mb-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-accent/25 bg-accent/[0.07] text-[13.5px] font-light text-foreground transition-[background-color,border-color,transform] duration-200 hover:border-accent/50 hover:bg-accent/[0.13] active:scale-[0.985]"
       >
         <Plus className="size-[15px] text-accent" strokeWidth={1.8} aria-hidden />
         {tx("محادثة جديدة")}
+      </button>
+      <button
+        type="button"
+        onClick={() => void newChat({ incognito: true })}
+        title={tx("ما بتنحفظ، ما بتنتذكّر، وبتنمسح لحالها")}
+        className="mb-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-line text-[13px] font-light text-muted transition-colors hover:border-line-strong hover:text-foreground"
+      >
+        <Ghost className="size-[15px]" strokeWidth={1.6} aria-hidden />
+        {tx("محادثة مخفية")}
       </button>
 
       <div className="relative mb-4">

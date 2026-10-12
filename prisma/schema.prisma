@@ -363,6 +363,8 @@ model Conversation {
   archivedAt      DateTime?
   /// Pinned chats stay at the top of the list.
   pinnedAt        DateTime?
+  /// A hidden chat: not in the list, not searched, nothing learned or remembered from it, deleted for good after a while.
+  incognito       Boolean   @default(false)
 
   messages       Message[]
   pendingActions PendingAction[]
