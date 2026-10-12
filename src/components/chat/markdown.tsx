@@ -1,28 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { memo, type ReactNode } from "react";
 import { withoutSuggestions } from "@/lib/suggestions";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
-import "katex/dist/katex.min.css";
 import { prepMath } from "./math";
 import { useLocale } from "@/lib/i18n/client";
 import { makeT, type T } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/locales";
 import { CodeBlock } from "./code-block";
-
-// KaTeX logs one line per Arabic glyph it can't measure; Arabic is kept out of formulas (see math.ts) but stray cases are harmless.
-if (typeof window !== "undefined" && !(console.warn as { quiet?: boolean }).quiet) {
-  const warn = console.warn.bind(console);
-  const quiet = (...a: unknown[]) => {
-    if (typeof a[0] === "string" && a[0].startsWith("No character metrics")) return;
-    warn(...a);
-  };
-  quiet.quiet = true;
-  console.warn = quiet;
-}
 
 /** Lines that start with these emojis become highlighted lines: the final result, a key idea, a tip, a warning… (label shown small above). */
 const CALLOUTS: [string, string, string][] = [
@@ -87,17 +74,23 @@ const componentsFor = (l: Locale) => (byLocale[l] ??= buildComponents(makeT(l)))
 /** The web-search tool marks its sources inside the answer as 【1†L50-L66】: the model names the source in words, the marks are noise. */
 const CITATION = /\s?【[^】]{0,40}】/g;
 
+/** Formulas are the only reason to load KaTeX (≈ 650 KB): it is fetched the first time an answer holds one, never for ordinary chat. */
+const MathMarkdown = dynamic(() => import("./markdown-math"), { ssr: false });
+const HAS_MATH = /\\\(|\\\[|\$\$|\$[^\s\d$]|\\begin\{/;
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const locale = useLocale();
+  const clean = withoutSuggestions(text).replace(CITATION, "");
+  const components = componentsFor(locale);
   return (
     <div className="nova-md">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
-        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
-        components={componentsFor(locale)}
-      >
-        {prepMath(withoutSuggestions(text).replace(CITATION, ""))}
-      </ReactMarkdown>
+      {HAS_MATH.test(clean) ? (
+        <MathMarkdown text={prepMath(clean)} components={components} />
+      ) : (
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {clean}
+        </ReactMarkdown>
+      )}
     </div>
   );
 });

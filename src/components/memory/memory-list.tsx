@@ -2,7 +2,7 @@
 
 import { Brain, Pencil, Trash2 } from "lucide-react";
 import { EmptyState } from "@/components/shell/page-kit";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { DateTime } from "luxon";
 import { deleteMemoryAction, updateMemoryAction } from "@/server/actions/planning";
 import type { MemoryDTO } from "@/server/services/memory.service";
@@ -16,13 +16,15 @@ export function MemoryList({ items }: { items: MemoryDTO[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // The edit / removal shows at once; the server catches up (and puts it back if it failed).
+  const [shown, apply] = useOptimistic(items, (state, c: { id: string; removed?: boolean; content?: string }) => (c.removed ? state.filter((m) => m.id !== c.id) : state.map((m) => (m.id === c.id ? { ...m, content: c.content ?? m.content } : m))));
 
-  if (!items.length)
+  if (!shown.length)
     return <EmptyState icon={<Brain strokeWidth={1.4} />} title={t("لسا ما بتذكّر شي عنك.")} hint={t("احكيلي عن روتينك أو تفضيلاتك بالمحادثة، وأنا بسألك قبل ما أحفظ أي شي.")} />;
 
   return (
     <ul className="nova-panel divide-y divide-line overflow-hidden">
-      {items.map((m, i) => (
+      {shown.map((m, i) => (
         <li key={m.id} style={{ ["--i" as string]: i }} className="nova-item nova-row group px-5 py-5 md:px-6">
           {editing === m.id ? (
             <form
@@ -30,8 +32,9 @@ export function MemoryList({ items }: { items: MemoryDTO[] }) {
                 e.preventDefault();
                 const content = String(new FormData(e.currentTarget).get("content") ?? "");
                 start(async () => {
-                  await updateMemoryAction(m.id, content);
+                  apply({ id: m.id, content });
                   setEditing(null);
+                  await updateMemoryAction(m.id, content);
                 });
               }}
               className="flex flex-col gap-2"
@@ -51,7 +54,7 @@ export function MemoryList({ items }: { items: MemoryDTO[] }) {
                     <Pencil className="size-[15px]" strokeWidth={1.4} aria-hidden />
                   </button>
                   {confirm === m.id ? (
-                    <button type="button" disabled={pending} onClick={() => start(() => deleteMemoryAction(m.id))} className="h-9 rounded-full border border-danger/50 px-4 text-xs text-danger">
+                    <button type="button" disabled={pending} onClick={() => start(async () => { apply({ id: m.id, removed: true }); setConfirm(null); await deleteMemoryAction(m.id); })} className="h-9 rounded-full border border-danger/50 px-4 text-xs text-danger">
                       {t("احذف نهائيًا")}
                     </button>
                   ) : (

@@ -69,19 +69,26 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
   const newChat = useNewChat(onNavigate);
   const saveRename = async () => {
     if (!renaming?.title.trim()) return setRenaming(null);
-    await fetch(`/api/conversations/${renaming.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: renaming.title }) });
+    const { id, title } = renaming;
+    setItems((cur) => cur?.map((c) => (c.id === id ? { ...c, title } : c)) ?? cur); // the new name is there before the server answers
     setRenaming(null);
-    refreshChats();
+    const r = await fetch(`/api/conversations/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) }).catch(() => null);
+    if (!r?.ok) void load(q.trim()); // it did not save: show the real list again
+    else refreshChats();
   };
   const togglePin = async (c: Item) => {
-    await fetch(`/api/conversations/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pinned: !c.pinned }) });
-    refreshChats();
+    setItems((cur) => cur?.map((x) => (x.id === c.id ? { ...x, pinned: !c.pinned } : x)) ?? cur);
+    const r = await fetch(`/api/conversations/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pinned: !c.pinned }) }).catch(() => null);
+    if (!r?.ok) void load(q.trim());
+    else refreshChats();
   };
   const remove = async (id: string) => {
-    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
     setConfirmDelete(null);
-    refreshChats();
+    setItems((cur) => cur?.filter((c) => c.id !== id) ?? cur); // gone from the list at once
     if (id === activeId) router.push("/chat");
+    const r = await fetch(`/api/conversations/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) void load(q.trim()); // it did not delete: it comes back
+    else refreshChats();
   };
 
   return (

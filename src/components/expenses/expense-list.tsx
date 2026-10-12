@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Trash2, Smartphone, Sparkles } from "lucide-react";
 import { DateTime } from "luxon";
 import { deleteExpenseAction } from "@/server/actions/expenses";
@@ -15,7 +15,9 @@ export function ExpenseList({ items, today }: { items: ExpenseDTO[]; today: stri
   const [pending, start] = useTransition();
   const [confirm, setConfirm] = useState<string | null>(null);
 
-  const days = [...new Set(items.map((e) => e.date))];
+  const [shown, remove] = useOptimistic(items, (state, id: string) => state.filter((e) => e.id !== id)); // a deleted line is gone at once
+
+  const days = [...new Set(shown.map((e) => e.date))];
   const label = (d: string) => (d === today ? t("اليوم") : DateTime.fromISO(d).setLocale(locale).toFormat("cccc d LLLL"));
 
   return (
@@ -24,7 +26,7 @@ export function ExpenseList({ items, today }: { items: ExpenseDTO[]; today: stri
         <section key={d}>
           <h3 className="eyebrow mb-2">{label(d)}</h3>
           <ul className="nova-panel divide-y divide-line overflow-hidden">
-            {items
+            {shown
               .filter((e) => e.date === d)
               .map((e) => (
                 <li key={e.id} className="nova-row flex items-center gap-3 px-5 py-3.5">
@@ -42,7 +44,7 @@ export function ExpenseList({ items, today }: { items: ExpenseDTO[]; today: stri
                     {formatMoney(e.amount, locale)} <span className="text-xs text-faint">{e.currency}</span>
                   </p>
                   {confirm === e.id ? (
-                    <button type="button" disabled={pending} onClick={() => start(() => deleteExpenseAction(e.id))} className="h-9 rounded-full border border-danger/50 px-3 text-xs text-danger">
+                    <button type="button" disabled={pending} onClick={() => start(async () => { remove(e.id); setConfirm(null); await deleteExpenseAction(e.id); })} className="h-9 rounded-full border border-danger/50 px-3 text-xs text-danger">
                       {t("احذف")}
                     </button>
                   ) : (
