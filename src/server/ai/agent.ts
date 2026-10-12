@@ -208,7 +208,7 @@ export async function runChatTurn(opts: {
     modelMessages = await convertToModelMessages([...past, { id: userMessage.id, role: "user", parts: [{ type: "text", text: withContext(built.context, text) }] }]);
   };
   const langNote = languageDirective(text);
-  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(opts.voice ? [VOICE_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds)];
+  const modesFor = (kinds?: Parameters<typeof modeInstructions>[1]) => [...(langNote ? [langNote] : []), ...(opts.proModel ? [PRO_RULE] : []), ...(opts.voice ? [VOICE_RULE] : []), ...(videoFrames ? [videoRule(Boolean(transcript))] : []), ...modeInstructions(study, kinds, { voice: opts.voice })];
   if (!photos.length) await prepare(undefined, modesFor());
 
   let abort = AbortSignal.timeout(budgetMs);

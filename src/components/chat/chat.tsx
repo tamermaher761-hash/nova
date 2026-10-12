@@ -17,6 +17,7 @@ import { ModelPicker, useChatModel } from "./model-picker";
 import { VoiceMode } from "./voice-mode";
 import { MessageActions, QuickReplies, quickRepliesFor } from "./message-actions";
 import { speakable } from "@/lib/speech";
+import { splitSuggestions, withoutSuggestions } from "@/lib/suggestions";
 import { refreshChats } from "./chat-list";
 import { QuotaNotice, parseQuotaError } from "@/components/billing/quota-notice";
 import { refreshBilling, useBilling } from "@/components/billing/billing-client";
@@ -44,7 +45,9 @@ const dayLabel = (iso: string, today: Date, loc: string, t: (s: string) => strin
   if (diff === 1) return t("أمس");
   return d.toLocaleDateString(formatLocale(loc as Locale), { weekday: "long", day: "numeric", month: "long" });
 };
-const textOfMessage = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim();
+const rawTextOfMessage = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n").trim();
+/** What is shown, copied and read aloud: the follow-up suggestions line is not part of it. */
+const textOfMessage = (m: UIMessage) => (m.role === "assistant" ? withoutSuggestions(rawTextOfMessage(m)) : rawTextOfMessage(m));
 
 type Attachment = { key: string; preview: string; mediaType: string; url?: string; failed?: boolean; /** a frame of the attached video: its time, and the video's length (seconds) */ at?: number; of?: number };
 const uploadId = (url: string) => /\/api\/uploads\/([a-f0-9]{24})$/.exec(url)?.[1];
@@ -543,6 +546,8 @@ export function Chat({
   const lastAssistant = [...shown].reverse().find((m) => m.role === "assistant");
   const replies = (() => {
     if (busy || !lastAssistant || lastAssistant.id !== lastId || !textOfMessage(lastAssistant)) return [];
+    const asked = splitSuggestions(rawTextOfMessage(lastAssistant)).suggestions;
+    if (asked.length) return asked; // the ones Oplex wrote for THIS answer
     const st = detectStudy(textOfMessage(lastUser ?? lastAssistant));
     return quickRepliesFor({ math: st.math, lesson: st.lesson, photos: Boolean(lastUser?.parts.some((p) => p.type === "file")) }).map((r) => tx(r));
   })();

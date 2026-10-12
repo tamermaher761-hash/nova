@@ -47,3 +47,41 @@ describe("the base prompt carries the conversation rules", () => {
     for (const must of [/Never open with a greeting/, /never slide into formal Arabic/, /at most ONE clarifying question/, /never the same/, /a guess is never stated like a fact/, /details of real businesses or people/]) assert.match(src, must);
   });
 });
+
+describe("answer craft", () => {
+  test("real questions and requests for explanation get it; commands, chat and voice do not", () => {
+    for (const t of ["كيف بقدر أحسّن نومي؟", "ليش السما زرقا", "شو الفرق بين React و Vue", "اشرحلي كيف بشتغل الإنترنت", "Should I learn Python or JavaScript?"]) {
+      const s = detectStudy(t);
+      assert.ok(s.answer, t);
+      assert.match(modeInstructions(s).join("\n"), /ANSWER CRAFT/, t);
+      assert.doesNotMatch(modeInstructions(s, undefined, { voice: true }).join("\n"), /ANSWER CRAFT/, `${t} (voice)`);
+    }
+    for (const t of ["مرحبا", "تمام", "ضيفلي موعد دكتور بكرا الساعة 10", "ذكّرني أدفع الفاتورة", "حل المعادلة x^2 - 4 = 0", "تعبان كثير اليوم"]) assert.ok(!detectStudy(t).answer, t);
+  });
+  test("the instructions ask for the answer first, a shape that fits, no generic closers, and the follow-up line", () => {
+    const text = modeInstructions(detectStudy("كيف بقدر أحسّن نومي؟")).join("\n");
+    for (const must of [/FIRST sentence/, /numbered list/, /table/, /Never close with a generic offer/, /\[\[next:/]) assert.match(text, must);
+  });
+});
+
+describe("follow-up suggestions line", async () => {
+  const { splitSuggestions, withoutSuggestions } = await import("@/lib/suggestions");
+  test("taken out of the answer, returned as up to three chips", () => {
+    const r = splitSuggestions("النوم المنتظم هو الأساس.\n\n[[next: كم ساعة لازم أنام | وقت القهوة المناسب | أفضل وقت للنوم]]");
+    assert.equal(r.body, "النوم المنتظم هو الأساس.");
+    assert.deepEqual(r.suggestions, ["كم ساعة لازم أنام", "وقت القهوة المناسب", "أفضل وقت للنوم"]);
+  });
+  test("the label is optional: a line of «a | b | c» in double brackets at the end is the suggestions too", () => {
+    const r = splitSuggestions("جواب.\n[[كيف أقدر أقلل الإضاءة؟ | شو نوع الشاي؟ | في تمارين تنفس؟]]");
+    assert.equal(r.body, "جواب.");
+    assert.equal(r.suggestions.length, 3);
+    assert.equal(withoutSuggestions("اسم الملف [[readme]]"), "اسم الملف [[readme]]", "a lone bracketed word stays");
+  });
+  test("hidden while it is still arriving, and never swallows normal text or brackets in the middle", () => {
+    assert.equal(withoutSuggestions("جواب كامل.\n[[nex"), "جواب كامل.");
+    assert.equal(withoutSuggestions("جواب كامل.\n[[next: سؤال | سؤ"), "جواب كامل.");
+    assert.equal(withoutSuggestions("المصفوفة [[1,2],[3,4]] وبعدها كلام"), "المصفوفة [[1,2],[3,4]] وبعدها كلام");
+    assert.deepEqual(splitSuggestions("بدون اقتراحات").suggestions, []);
+    assert.deepEqual(splitSuggestions("x [[next: | a ]]").suggestions, [], "single-character and empty ones are dropped");
+  });
+});

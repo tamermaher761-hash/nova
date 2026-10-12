@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, type ReactNode } from "react";
+import { withoutSuggestions } from "@/lib/suggestions";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -95,7 +96,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
         components={componentsFor(locale)}
       >
-        {prepMath(text.replace(CITATION, ""))}
+        {prepMath(withoutSuggestions(text).replace(CITATION, ""))}
       </ReactMarkdown>
     </div>
   );

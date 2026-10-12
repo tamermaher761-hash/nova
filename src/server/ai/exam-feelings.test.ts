@@ -41,7 +41,7 @@ describe("hard moments", () => {
       assert.match(m, /إِنَّ مَعَ الْعُسْرِ يُسْرًا/);
       assert.match(m, /self-harm/);
     }
-    assert.equal(modeInstructions(detectStudy("شو الفرق بين RAM وROM؟")).length, 0);
+    assert.doesNotMatch(modeInstructions(detectStudy("شو الفرق بين RAM وROM؟")).join("\n"), /HARD MOMENT/); // a plain question only gets the answer-craft rules
     assert.equal(modeInstructions(detectStudy("مرحبا")).length, 0);
   });
 });
