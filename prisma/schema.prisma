@@ -234,6 +234,9 @@ model User {
   expenses          Expense[]
   ingestTokens      IngestToken[]
   uploads           Upload[]
+  budgets           Budget[]
+  lists             UserList[]
+  habits            Habit[]
 
   @@map("user")
 }
@@ -1080,4 +1083,72 @@ model ErrorLog {
   @@index([lastAt(sort: Desc)])
   @@index([source, lastAt(sort: Desc)])
   @@map("error_log")
+}
+
+/// A monthly spending limit: for one category, or (category = null) for everything.
+model Budget {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  ExpenseCategory?
+  amount    Decimal          @db.Decimal(14, 3)
+  currency  String           @default("JOD") @db.VarChar(3)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([userId])
+  @@map("budget")
+}
+
+/// A named list («التسوق», «أفلام بدي أشوفها») with tick-off items.
+model UserList {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  items     ListItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([userId])
+  @@map("user_list")
+}
+
+model ListItem {
+  id        String   @id @default(cuid())
+  listId    String
+  list      UserList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  text      String
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([listId])
+  @@map("list_item")
+}
+
+/// A daily habit. One log row per local day it was done.
+model Habit {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// How many days a week the person aims for (7 = every day).
+  perWeek   Int        @default(7)
+  archived  Boolean    @default(false)
+  logs      HabitLog[]
+  createdAt DateTime   @default(now())
+
+  @@index([userId])
+  @@map("habit")
+}
+
+model HabitLog {
+  id      String @id @default(cuid())
+  habitId String
+  habit   Habit  @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  /// Local day, YYYY-MM-DD.
+  day     String
+
+  @@unique([habitId, day])
+  @@map("habit_log")
 }

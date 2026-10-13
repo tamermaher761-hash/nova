@@ -13,6 +13,9 @@ import * as reminders from "@/server/services/reminder.service";
 import * as memory from "@/server/services/memory.service";
 import * as goals from "@/server/services/goal.service";
 import * as expenses from "@/server/services/expense.service";
+import * as budgets from "@/server/services/budget.service";
+import * as lists from "@/server/services/list.service";
+import * as habits from "@/server/services/habit.service";
 
 /**
  * Write actions the agent can perform, in ONE registry so that a confirmed
@@ -83,6 +86,54 @@ export const EXECUTORS = {
     const e = await expenses.addExpense(ctx, a);
     return { text: `💸 سجّلت ${e.kind === "INCOME" ? "دخل" : "مصروف"}: ${e.amount} ${e.currency}${e.merchant ? ` — ${e.merchant}` : ""}`, data: e };
   },
+  update_expense: async (ctx, { id, ...patch }) => {
+    const e = await expenses.updateExpense(ctx, String(id), patch);
+    return { text: `✏️ عدّلت المصروف: ${e.amount} ${e.currency}${e.merchant ? ` — ${e.merchant}` : ""}`, data: e };
+  },
+  set_budget: async (ctx, a) => {
+    const b = await budgets.setBudget(ctx, a);
+    return { text: `🎯 ميزانية ${b?.category ?? "الشهر"}: ${b?.limit} ${b?.currency}`, data: b };
+  },
+  remove_budget: async (ctx, { category }) => {
+    await budgets.removeBudget(ctx, (category as never) ?? null);
+    return { text: "🎯 شلت الميزانية.", data: null };
+  },
+  list_add: async (ctx, { name, items }) => {
+    const r = await lists.addToList(ctx, String(name), items as string[]);
+    return { text: `📝 ${r.list.name}: ضفت ${r.added.length}${r.alreadyThere.length ? ` (${r.alreadyThere.length} موجودة)` : ""}`, data: r };
+  },
+  list_change: async (ctx, { name, matches, action }) => {
+    const r = await lists.changeItems(ctx, String(name), matches === "all" ? "all" : (matches as string[]), action as "check" | "uncheck" | "remove");
+    return { text: `📝 ${r.list.name}: ${action === "remove" ? "شلت" : action === "check" ? "شطبت" : "رجّعت"} ${r.changed.length}`, data: r };
+  },
+  list_clear_done: async (ctx, { name }) => {
+    const r = await lists.clearDone(ctx, String(name));
+    return { text: `📝 ${r.list.name}: نظّفت ${r.removed} منجزة`, data: r };
+  },
+  delete_list: async (ctx, { name }) => {
+    const r = await lists.deleteList(ctx, String(name));
+    return { text: `🗑️ حذفت القائمة: ${r.name}`, data: r };
+  },
+  save_note: async (ctx, a) => {
+    const n = await lists.saveNote(ctx, a as { title?: string; content: string });
+    return { text: `🗒️ حفظت الملاحظة${n.title ? `: ${n.title}` : ""}`, data: n };
+  },
+  delete_note: async (ctx, { id }) => {
+    await lists.deleteNote(ctx, String(id));
+    return { text: "🗑️ حذفت الملاحظة.", data: { id } };
+  },
+  create_habit: async (ctx, a) => {
+    const h = await habits.createHabit(ctx, a as { name: string; perWeek?: number });
+    return { text: h.existed ? `🔁 العادة موجودة: ${h.name}` : `🔁 عادة جديدة: ${h.name}`, data: h };
+  },
+  log_habit: async (ctx, { name, date, done }) => {
+    const h = await habits.logHabit(ctx, String(name), { date: date as string | undefined, done: done as boolean | undefined });
+    return { text: `🔁 ${h.name}: ${h.done ? "✓" : "رجّعتها"} · سلسلة ${h.streak}`, data: h };
+  },
+  delete_habit: async (ctx, { name }) => {
+    const h = await habits.deleteHabit(ctx, String(name));
+    return { text: `🗑️ حذفت العادة: ${h.name}`, data: h };
+  },
   delete_expense: async (ctx, { id }) => {
     await expenses.deleteExpense(ctx, String(id));
     return { text: "🗑️ انحذف المصروف.", data: { id } };
@@ -123,6 +174,18 @@ export const RISK: Record<ActionName, Risk> = {
   delete_memory: "destructive",
   add_expense: "write",
   delete_expense: "destructive",
+  update_expense: "write",
+  set_budget: "write",
+  remove_budget: "write",
+  list_add: "write",
+  list_change: "write",
+  list_clear_done: "write",
+  delete_list: "destructive",
+  save_note: "write",
+  delete_note: "destructive",
+  create_habit: "write",
+  log_habit: "write",
+  delete_habit: "destructive",
   create_goal: "write",
   complete_milestone: "write",
   set_goal_status: "write",

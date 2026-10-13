@@ -11,6 +11,10 @@ import { resolveFollowUp } from "@/server/followups/dispatcher";
 import * as memory from "@/server/services/memory.service";
 import * as goals from "@/server/services/goal.service";
 import * as expenses from "@/server/services/expense.service";
+import * as budgets from "@/server/services/budget.service";
+import * as lists from "@/server/services/list.service";
+import * as habits from "@/server/services/habit.service";
+import { brief } from "@/server/services/brief.service";
 import { recall } from "./recall";
 import type { GoalDTO } from "@/server/services/goal.service";
 import { findFreeSlots, whatNow } from "@/server/planning/planner";
@@ -823,7 +827,125 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         note: z.string().max(200).optional(),
         date: DATE.optional().describe("Local day; today when not said"),
       }),
-      execute: (i) => safe(() => perform("add_expense", { amount: i.amount, currency: i.currency, kind: i.kind, merchant: i.merchant, category: i.category, note: i.note, date: i.date }, `💸 ${i.kind === "INCOME" ? "دخل" : "مصروف"}: ${i.amount} ${i.currency ?? "JOD"}${i.merchant ? ` — ${i.merchant}` : ""}`)),
+      execute: (i) =>
+        safe(async () => {
+          const res = await perform("add_expense", { amount: i.amount, currency: i.currency, kind: i.kind, merchant: i.merchant, category: i.category, note: i.note, date: i.date }, `💸 ${i.kind === "INCOME" ? "دخل" : "مصروف"}: ${i.amount} ${i.currency ?? "JOD"}${i.merchant ? ` — ${i.merchant}` : ""}`);
+          if (res.status !== "done") return res;
+          // a budget this moved close to (or past) its limit: say it, once, briefly
+          const alerts = await budgets.alertsAfterExpense(ctx, { category: i.category ?? "OTHER", currency: (i.currency ?? "JOD").toUpperCase(), kind: i.kind ?? "EXPENSE" });
+          return alerts.length ? { ...res, budget_alerts: alerts.map((b) => ({ budget: b.category ?? "all", spent: b.spent, limit: b.limit, currency: b.currency, percent: b.percent, state: b.state })), note: "Add ONE short line about the budget (state near/over, how much is left or over). No lecture." } : res;
+        }),
+    }),
+
+    update_expense: tool({
+      description: "Fix a recorded expense (amount, place, category, note, day). Get its id from list_expenses first.",
+      inputSchema: z.object({ expense_id: z.string(), amount: z.number().positive().optional(), merchant: z.string().max(80).optional(), category: z.enum(expenses.EXPENSE_CATEGORIES).optional(), note: z.string().max(200).optional(), date: DATE.optional() }),
+      execute: ({ expense_id, ...patch }) => safe(() => perform("update_expense", { id: expense_id, ...patch }, "تعديل مصروف")),
+    }),
+
+    set_budget: tool({
+      description: "Set a MONTHLY spending limit for one category («ميزانية الأكل 150»), or for everything (omit category). Same call changes an existing one.",
+      inputSchema: z.object({ amount: z.number().positive(), category: z.enum(expenses.EXPENSE_CATEGORIES).optional(), currency: z.string().max(3).optional() }),
+      execute: (i) => safe(() => perform("set_budget", { amount: i.amount, category: i.category ?? null, currency: i.currency }, `🎯 ميزانية ${i.category ?? "الشهر"}: ${i.amount} ${i.currency ?? "JOD"}`)),
+    }),
+
+    list_budgets: tool({
+      description: "Every monthly budget with how much is spent so far this month, what is left and the state (ok / near / over). For 'كيف ميزانيتي؟', 'كم باقي من ميزانية الأكل؟'.",
+      inputSchema: z.object({}),
+      execute: () => safe(async () => ({ budgets: (await budgets.listBudgets(ctx)).map((b) => ({ ...b, id: undefined })) })),
+    }),
+
+    remove_budget: tool({
+      description: "Remove a monthly budget (omit category = the overall one).",
+      inputSchema: z.object({ category: z.enum(expenses.EXPENSE_CATEGORIES).optional() }),
+      execute: ({ category }) => safe(() => perform("remove_budget", { category: category ?? null }, `شيل ميزانية ${category ?? "الشهر"}`)),
+    }),
+
+    add_to_list: tool({
+      description: "Add one or MORE items to a named list, creating it if needed («حط حليب وبيض بقائمة التسوق»). Items already open on the list are skipped. Several items → ONE call.",
+      inputSchema: z.object({ list: z.string().min(1).max(60).describe("e.g. 'التسوق', 'أفلام'"), items: z.array(z.string().min(1).max(200)).min(1).max(50) }),
+      execute: (i) =>
+        safe(async () => {
+          const res = await perform("list_add", { name: i.list, items: i.items }, `📝 ${i.items.length} عنصر لقائمة ${i.list}`);
+          return res.status === "done" ? { ...res, list: await lists.getList(ctx, i.list) } : res;
+        }),
+    }),
+
+    show_lists: tool({
+      description: "Show one list with its open and done items (give `list`), or all lists when no name is given. For 'شو بقائمة التسوق؟', 'شو قوائمي؟'.",
+      inputSchema: z.object({ list: z.string().max(60).optional() }),
+      execute: ({ list }) => safe(async () => (list ? { list: await lists.getList(ctx, list) } : { lists: (await lists.allLists(ctx)).map((l) => ({ name: l.name, open: l.open.length, done: l.done.length })) })),
+    }),
+
+    update_list: tool({
+      description: "Tick off / untick / remove items of a list by words («اشتريت الحليب» → check ['حليب']). matches='all' = every open item (for uncheck: every done one).",
+      inputSchema: z.object({ list: z.string().min(1).max(60), action: z.enum(["check", "uncheck", "remove"]), matches: z.union([z.array(z.string().min(1).max(100)).min(1).max(30), z.literal("all")]) }),
+      execute: (i) =>
+        safe(async () => {
+          const res = await perform("list_change", { name: i.list, matches: i.matches, action: i.action }, `📝 ${i.list}`);
+          return res.status === "done" ? { ...res, list: await lists.getList(ctx, i.list) } : res;
+        }),
+    }),
+
+    clear_done_items: tool({
+      description: "Remove the ticked-off items from a list (tidy up).",
+      inputSchema: z.object({ list: z.string().min(1).max(60) }),
+      execute: ({ list }) => safe(() => perform("list_clear_done", { name: list }, `نظّف قائمة ${list}`)),
+    }),
+
+    delete_list: tool({
+      description: "Delete a whole list with its items. Needs the user's confirmation.",
+      inputSchema: z.object({ list: z.string().min(1).max(60) }),
+      execute: ({ list }) => safe(() => perform("delete_list", { name: list }, `حذف قائمة ${list}`)),
+    }),
+
+    save_note: tool({
+      description: "Save a note the user wants to keep as written (an idea, a number, an address, a recipe, a quote): «سجّلّي ملاحظة…», «احفظ هالمعلومة». Not for facts ABOUT them (that is remember) and not a to-do (task).",
+      inputSchema: z.object({ content: z.string().min(1).max(5000), title: z.string().max(100).optional() }),
+      execute: (i) => safe(() => perform("save_note", { content: i.content, title: i.title }, `🗒️ ملاحظة${i.title ? `: ${i.title}` : ""}`)),
+    }),
+
+    find_notes: tool({
+      description: "Find saved notes by words (or the latest ones when no query). For 'شو كنت مسجّل عن…', 'ملاحظاتي'.",
+      inputSchema: z.object({ query: z.string().max(80).optional() }),
+      execute: ({ query }) => safe(async () => ({ notes: await lists.findNotes(ctx, query) })),
+    }),
+
+    delete_note: tool({
+      description: "Delete a saved note (id from find_notes). Needs the user's confirmation.",
+      inputSchema: z.object({ note_id: z.string() }),
+      execute: ({ note_id }) => safe(() => perform("delete_note", { id: note_id }, "حذف ملاحظة")),
+    }),
+
+    create_habit: tool({
+      description: "Start tracking a daily habit («بدي أتابع الرياضة», «عادة شرب مي»). per_week = target days a week (default 7).",
+      inputSchema: z.object({ name: z.string().min(1).max(60), per_week: z.number().int().min(1).max(7).optional() }),
+      execute: (i) => safe(() => perform("create_habit", { name: i.name, perWeek: i.per_week }, `🔁 عادة: ${i.name}`)),
+    }),
+
+    log_habit: tool({
+      description: "Mark a habit as done today («تمرّنت اليوم»), or another day (date), or undo it (done=false). Returns the streak.",
+      inputSchema: z.object({ habit: z.string().min(1).max(60), date: DATE.optional(), done: z.boolean().optional() }),
+      execute: (i) => safe(() => perform("log_habit", { name: i.habit, date: i.date, done: i.done }, `🔁 ${i.habit}`)),
+    }),
+
+    list_habits: tool({
+      description: "All habits with today's state, the streak and this week's count. For 'كيف عاداتي؟', 'شو سلسلتي؟'.",
+      inputSchema: z.object({}),
+      execute: () => safe(async () => ({ habits: (await habits.listHabits(ctx)).map((h) => ({ ...h, id: undefined })) })),
+    }),
+
+    delete_habit: tool({
+      description: "Stop tracking a habit and delete its history. Needs the user's confirmation.",
+      inputSchema: z.object({ habit: z.string().min(1).max(60) }),
+      execute: ({ habit }) => safe(() => perform("delete_habit", { name: habit }, `حذف عادة ${habit}`)),
+    }),
+
+    daily_brief: tool({
+      description:
+        "ONE call that gathers everything for a summary: the agenda, what is due/overdue, spending, budget alerts, habits, open lists. kind: today («شو يومي؟», «صباح الخير» + planning), tomorrow, week_ahead («شو أسبوعي؟»), week_review («كيف كان أسبوعي؟»).",
+      inputSchema: z.object({ kind: z.enum(["today", "tomorrow", "week_ahead", "week_review"]) }),
+      execute: ({ kind }) => safe(() => brief(ctx, kind)),
     }),
 
     list_expenses: tool({

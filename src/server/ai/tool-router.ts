@@ -37,6 +37,10 @@ const RE = {
   calc: /(احسب|احسبلي|كم يساوي|كم حاصل|حاصل|ناتج|نسبة|بالمية|%|فايدة|فائدة|قسط|ضريبة|خصم|حوّل|حول (من|الى|إلى)|convert|calculate|\d\s*[+*×÷^]\s*\d)/i,
   link: /(https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|\b[a-z0-9-]{2,}\.(com|net|org|io|co|app|me|ly|xyz|info|dev|ai|gg|tv|ru|cn|tk|top|click|link|site|online|store|shop)(\/|\s|$))/i,
   money: /(صرفت|صرفنا|صرفي|مصروف|مصاريف|مصروفي|مصاريفي|دفعت|دفعنا|اشتريت|شريت|فاتورة|فواتير|وفّرت|وفرت|ميزانية|ميزانيتي|قبضت|راتبي|دخلي|كلّفني|كلفني|كلفتني|حسابي بالبنك|spen[dt]|spending|expenses?|budget|\bpaid\b|salary)/i,
+  list: /(قائمة|قايمة|القائمة|لستة|ليستة|التسوق|اشتريت (ال|كل)|شطب|\blist\b)/i,
+  note: /(ملاحظة|ملاحظات|دوّن|دون لي|سجّلي|سجلي|مذكرة|مذكرات|\bnotes?\b)/i,
+  habit: /(عادة|عادات|عاداتي|سلسلة|سلسلتي|تمرّنت|تمرنت|خلصت رياضة|\bhabits?\b|\bstreak\b)/i,
+  brief: /(شو يومي|كيف يومي|يومي (اليوم|بكرا)|ملخص|ملخّص|شو أسبوعي|شو اسبوعي|كيف كان (أسبوعي|اسبوعي|يومي)|راجع (أسبوعي|اسبوعي|يومي)|مراجعة (الأسبوع|الاسبوع|اليوم)|صباح الخير.{0,20}(شو|خطة|يومي)|\bbrief\b|summary of my)/i,
   live: /(سعر|أسعار|اسعار|أخبار|اخبار|خبر|نتيجة|نتايج|مباراة|ترتيب|دولار|يورو|ذهب|اليوم في|حاليا|حالياً|آخر|latest|news|price|score)/i,
 };
 
@@ -123,7 +127,11 @@ export function planTurn(
   if (RE.route.test(t)) add("route_to");
   if (o.study.math || o.study.exam || o.hasPhotos || RE.calc.test(t)) add("calculate"); // exact arithmetic, never mental (a photo of a receipt or an exercise is full of numbers)
   if (RE.history.test(t)) add("search_history");
-  if (RE.money.test(t)) add("add_expense", "list_expenses", "expense_summary", "delete_expense", "search_history"); // spending is its own topic: no organizer rules, just these tools
+  if (RE.money.test(t)) add("add_expense", "list_expenses", "expense_summary", "delete_expense", "update_expense", "set_budget", "list_budgets", "remove_budget", "search_history"); // spending is its own topic: no organizer rules, just these tools
+  if (RE.list.test(t)) add("add_to_list", "show_lists", "update_list", "clear_done_items", "delete_list");
+  if (RE.note.test(t)) add("save_note", "find_notes", "delete_note");
+  if (RE.habit.test(t)) add("create_habit", "log_habit", "list_habits", "delete_habit");
+  if (RE.brief.test(t)) add("daily_brief");
   if (RE.memory.test(t) || (!o.autoMemory && RE.personal.test(t))) {
     add("remember");
     if (/(انسى|إنسى|احذف من|امسح من|شيل من)/.test(t)) add("forget_memory");

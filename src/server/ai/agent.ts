@@ -44,7 +44,7 @@ import { logError } from "@/server/admin/errors";
 const HISTORY_MAX = 30;
 const HISTORY_LEAN = 10;
 /** Read-only tool results are big and stale on the next turn — the system prompt has fresh data. */
-const READ_TOOLS = new Set(["calculate", "get_agenda", "search_events", "search_tasks", "list_tasks", "list_reminders", "find_free_time", "what_should_i_do_now", "list_goals", "get_weather", "search_history", "list_expenses", "expense_summary", "browser_search", "where_was_i", "find_nearby", "check_link"]);
+const READ_TOOLS = new Set(["calculate", "get_agenda", "search_events", "search_tasks", "list_tasks", "list_reminders", "find_free_time", "what_should_i_do_now", "list_goals", "get_weather", "search_history", "list_expenses", "expense_summary", "list_budgets", "show_lists", "find_notes", "list_habits", "daily_brief", "browser_search", "where_was_i", "find_nearby", "check_link"]);
 /** Messages of earlier conversation sent to the model (older ones live in the rolling summary). */
 const HISTORY_MINI = 2;
 const HISTORY_LITE = 4;

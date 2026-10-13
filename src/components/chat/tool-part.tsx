@@ -37,6 +37,24 @@ const RUNNING_LABEL: Record<string, string> = {
   list_expenses: "عم شوف مصاريفك",
   expense_summary: "عم أحسب مصاريفك",
   delete_expense: "حذف مصروف",
+  update_expense: "عم عدّل المصروف",
+  set_budget: "عم ضبّط الميزانية",
+  list_budgets: "عم شوف ميزانيتك",
+  remove_budget: "عم شيل الميزانية",
+  add_to_list: "عم ضيف للقائمة",
+  show_lists: "عم شوف قوائمك",
+  update_list: "عم حدّث القائمة",
+  clear_done_items: "عم نظّف القائمة",
+  delete_list: "حذف قائمة",
+  save_note: "عم احفظ الملاحظة",
+  find_notes: "عم دوّر بملاحظاتك",
+  delete_note: "حذف ملاحظة",
+  create_habit: "عم ضيف العادة",
+  log_habit: "عم سجّل العادة",
+  list_habits: "عم شوف عاداتك",
+  delete_habit: "حذف عادة",
+  daily_brief: "عم جهّز الملخص",
+  create_events: "عم ضيف المواعيد",
   browser_search: "عم دوّر عالنت",
   check_link: "عم أفتح الرابط وأفحصه",
   save_place: "عم احفظ المكان",
@@ -120,6 +138,7 @@ export function ToolPart({
     );
   }
   if (name === "search_history") return <Chip>{t("رجعت لمحادثاتنا القديمة")}</Chip>;
+  if (["list_budgets", "show_lists", "find_notes", "list_habits", "daily_brief"].includes(name)) return <Chip>{t(RUNNING_LABEL[name] ?? "")}</Chip>;
   if (name === "expense_summary" || name === "list_expenses") return <Chip>{t("رجعت لمصاريفك")}</Chip>;
   if (name === "save_place" && (output as { saved?: string })?.saved) return <Chip tone="ok">{t("حفظت «{name}»", { name: (output as { saved: string }).saved })}</Chip>;
   if (name === "where_was_i") return <Chip>{t("رجعت لسجل أماكنك")}</Chip>;
