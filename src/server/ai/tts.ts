@@ -3,6 +3,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { isMostlyArabic } from "@/lib/speech";
 import { logError } from "@/server/admin/errors";
+import { groqKey } from "./model";
 
 /**
  * Text → speech with a neural voice (the browser's own voices are the fallback, decided by the caller).
@@ -20,10 +21,13 @@ const GROQ = {
 export const TTS_MAX_CHARS = 200;
 
 export async function synthesize(text: string, voice: Voice): Promise<Speech> {
-  if (!env.AI_API_KEY) return { ok: false, status: 503, reason: "NOT_SUPPORTED" };
+  const gk = groqKey();
+  const useGroq = Boolean(gk);
+  const key = gk ?? env.AI_API_KEY;
+  if (!key) return { ok: false, status: 503, reason: "NOT_SUPPORTED" };
   let url: string;
   let body: Record<string, unknown>;
-  if (env.AI_PROVIDER === "groq") {
+  if (useGroq) {
     const v = GROQ[isMostlyArabic(text) ? "ar" : "en"];
     url = "https://api.groq.com/openai/v1/audio/speech";
     body = { model: v.model, voice: v[voice], input: text, response_format: "wav" };
@@ -34,7 +38,7 @@ export async function synthesize(text: string, voice: Voice): Promise<Speech> {
 
   let r: Response;
   try {
-    r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${env.AI_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
   } catch {
     return { ok: false, status: 502, reason: "FAILED" };
   }

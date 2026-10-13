@@ -16,6 +16,9 @@ const DEFAULT_MODEL = {
   groq: "openai/gpt-oss-120b",
 } as const;
 
+/** The Groq key: the main key when Groq is the provider, otherwise the optional extra one (voice + last-resort fallback). */
+export const groqKey = () => (env.AI_PROVIDER === "groq" ? env.AI_API_KEY : env.GROQ_API_KEY);
+
 export class AiNotConfiguredError extends Error {
   constructor() {
     super("AI_API_KEY is not set");
@@ -39,7 +42,8 @@ export function getChatModel(opts: { patient?: boolean } = {}) {
     case "google": {
       // «This model is experiencing high demand» (503) is common on Gemini: answer with the next model instead of failing.
       const google = createGoogleGenerativeAI({ apiKey: env.AI_API_KEY });
-      const chain = [id, ...GOOGLE_FALLBACKS.filter((m) => m !== id)].map((m) => google(m));
+      const groqKeyValue = env.GROQ_API_KEY;
+      const chain = [...[id, ...GOOGLE_FALLBACKS.filter((m) => m !== id)].map((m) => google(m)), ...(groqKeyValue ? ["openai/gpt-oss-120b", "openai/gpt-oss-20b"].map((m) => createGroq({ apiKey: groqKeyValue })(m)) : [])];
       return withFallback(chain, opts.patient ? 20_000 : 0);
     }
     case "openai":
@@ -160,14 +164,16 @@ export function getVisionModel() {
  */
 export function getTranscribeModel() {
   if (!env.AI_API_KEY) throw new AiNotConfiguredError();
-  if (env.AI_PROVIDER === "groq") return createGroq({ apiKey: env.AI_API_KEY }).transcription(env.AI_TRANSCRIBE_MODEL ?? "whisper-large-v3-turbo");
+  const gk = groqKey();
+  if (gk) return createGroq({ apiKey: gk }).transcription(env.AI_TRANSCRIBE_MODEL ?? "whisper-large-v3-turbo");
   if (env.AI_PROVIDER === "openai") return createOpenAI({ apiKey: env.AI_API_KEY }).transcription(env.AI_TRANSCRIBE_MODEL ?? "whisper-1");
   return null;
 }
 
 /** Voice mode: short sentences, so the most accurate Whisper is worth its extra second (Groq: whisper-large-v3 unless a model is set). */
 export function getVoiceTranscribeModel() {
-  if (env.AI_PROVIDER === "groq" && env.AI_API_KEY && !env.AI_TRANSCRIBE_MODEL) return createGroq({ apiKey: env.AI_API_KEY }).transcription("whisper-large-v3");
+  const gk = groqKey();
+  if (gk && !env.AI_TRANSCRIBE_MODEL) return createGroq({ apiKey: gk }).transcription("whisper-large-v3");
   return null;
 }
 

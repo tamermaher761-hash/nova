@@ -17,6 +17,7 @@ const EnvSchema = z.object({
   // AI provider. google has a free tier (aistudio.google.com/apikey).
   AI_PROVIDER: z.enum(["google", "openai", "anthropic", "groq"]).default("google"),
   AI_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(), // with AI_PROVIDER=google: a Groq key (free) for voice (speech-to-text + neural voice) and as the last fallback when Gemini is busy
   AI_MODEL: z.string().optional(), // override the default model id
   LEARN_MODEL: z.string().optional(), // small model for background learning (Groq default: qwen/qwen3.8-27b → gpt-oss-20b)
   AI_VISION_MODEL: z.string().optional(), // reads the user's photos (Groq default: qwen/qwen3.8-27b — gpt-oss can't see images)
