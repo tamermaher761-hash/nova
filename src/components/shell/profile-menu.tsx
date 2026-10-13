@@ -21,7 +21,6 @@ export function ProfileMenu() {
   const [me, setMe] = useState<Me | null>(cached);
   const { ref, menu } = useMenu();
   const [leaving, setLeaving] = useState(false);
-  const [pos, setPos] = useState({ top: 56, left: 8 });
 
   useEffect(() => {
     if (cached) return;
@@ -32,15 +31,6 @@ export function ProfileMenu() {
       })
       .catch(() => undefined);
   }, []);
-
-  const toggle = () => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r) {
-      const w = 232;
-      setPos({ top: r.bottom + 8, left: Math.min(Math.max(8, r.left), window.innerWidth - w - 8) });
-    }
-    menu.toggle();
-  };
 
   const signOut = async () => {
     setLeaving(true);
@@ -60,7 +50,7 @@ export function ProfileMenu() {
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={toggle}
+        onClick={menu.toggle}
         aria-label={t("الحساب")}
         aria-haspopup="menu"
         aria-expanded={menu.isOpen}
@@ -70,7 +60,7 @@ export function ProfileMenu() {
         {initial}
       </button>
       {menu.mounted && (
-        <div role="menu" style={{ top: pos.top, left: pos.left }} className={`${menu.closing ? "nova-menu-out" : "nova-menu-in"} fixed z-50 w-[232px] overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}>
+        <div role="menu" className={`${menu.closing ? "nova-menu-out" : "nova-menu-in"} absolute start-0 top-full z-50 mt-2 w-[232px] overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}>
           <div className="border-b border-line px-4 py-3.5">
             <p className="truncate text-[14px]">{me?.name || "…"}</p>
             <p dir="ltr" className="mt-0.5 truncate text-start text-[12px] font-light text-faint">

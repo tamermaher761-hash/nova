@@ -2,7 +2,7 @@
 
 import { Bell } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { useMenu } from "@/lib/menu";
 import { DateTime } from "luxon";
 import { inboxStore } from "./store";
@@ -13,14 +13,8 @@ export function NotificationBell() {
   const locale = useLocale();
   const { unread, items } = useSyncExternalStore(inboxStore.subscribe, inboxStore.get, inboxStore.server);
   const { ref, menu } = useMenu();
-  const [pos, setPos] = useState({ top: 56, left: 8 });
   const toggle = async () => {
     const next = !menu.isOpen;
-    const r = ref.current?.getBoundingClientRect();
-    if (r) {
-      const w = Math.min(320, window.innerWidth - 16);
-      setPos({ top: r.bottom + 8, left: Math.min(Math.max(8, r.left), window.innerWidth - w - 8) });
-    }
     menu.toggle();
     if (next && unread > 0) {
       inboxStore.set({ unread: 0, items: items.map((i) => ({ ...i, readAt: i.readAt ?? new Date().toISOString() })) });
@@ -35,7 +29,7 @@ export function NotificationBell() {
         {unread > 0 && <span className="absolute end-2 top-2 size-1.5 rounded-full bg-accent" />}
       </button>
       {menu.mounted && (
-        <div style={{ top: pos.top, left: pos.left }} className={`${menu.closing ? "nova-menu-out" : "nova-menu-in"} fixed z-50 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}>
+        <div className={`${menu.closing ? "nova-menu-out" : "nova-menu-in"} fixed inset-x-2 top-[3.75rem] z-50 md:absolute md:inset-x-auto md:start-0 md:top-full md:mt-2 md:w-80 overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}>
           <p className="eyebrow border-b border-line px-5 py-3.5">{t("الإشعارات")}</p>
           {items.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-muted">{t("ما في إشعارات لسا.")}</p>
