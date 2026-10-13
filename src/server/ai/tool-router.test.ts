@@ -135,3 +135,12 @@ describe("money talk gets the spending tools, not the organizer", () => {
     assert.ok(plan("اشرحلي قانون نيوتن الثاني").tools.every((x) => !x.includes("expense")));
   });
 });
+
+test("a pasted schedule gets the bulk tool", async () => {
+  const { planTurn } = await import("./tool-router");
+  const { DateTime } = await import("luxon");
+  const table = "ضيفهم\n| 14/10/2026 | 08:15 | 09:00 | اجتماع |\n| 14/10/2026 | 10:30 | 12:00 | مراجعة |\n| 15/10/2026 | 07:45 | 08:30 | موعد طبي |";
+  const p = planTurn(table, "", { now: DateTime.fromISO("2026-10-13T10:00"), available: ["create_events", "create_event", "search_events", "get_agenda", "ask_user"], awaitingFollowUp: false, autoMemory: true, locationHistory: false, previousUsedTools: false, hasPhotos: false, study: {} as never });
+  assert.equal(p.tier, "organizer");
+  assert.ok(p.tools.includes("create_events"));
+});

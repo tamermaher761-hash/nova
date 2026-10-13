@@ -29,6 +29,19 @@ export const EXECUTORS = {
     const e = await events.createEvent(ctx, a);
     return { text: `📅 أضفت: ${e.title} — ${fmt(e.startAt, ctx.timezone, e.allDay, ctx.locale)}`, data: e };
   },
+  /** A whole table of appointments in one go: each row on its own, so one bad row never loses the others. */
+  create_events: async (ctx, { items }) => {
+    const created: events.EventDTO[] = [];
+    const failed: { title: string; reason: string }[] = [];
+    for (const item of items as Record<string, unknown>[]) {
+      try {
+        created.push(await events.createEvent(ctx, item));
+      } catch (e) {
+        failed.push({ title: String(item.title ?? "?"), reason: e instanceof Error ? e.message : "invalid" });
+      }
+    }
+    return { text: `📅 أضفت ${created.length} موعد${failed.length ? ` · ${failed.length} ما انضافت` : ""}`, data: { created, failed } };
+  },
   update_event: async (ctx, { id, scope, ...patch }) => {
     const e = await events.updateEvent(ctx, String(id), patch, scope as events.Scope | undefined);
     return { text: `✏️ عدّلت: ${e.title} — ${fmt(e.startAt, ctx.timezone, e.allDay, ctx.locale)}`, data: e };
@@ -98,6 +111,7 @@ export type Risk = "write" | "destructive" | "consent";
 
 export const RISK: Record<ActionName, Risk> = {
   create_event: "write",
+  create_events: "write",
   update_event: "write",
   delete_event: "destructive",
   create_task: "write",

@@ -235,6 +235,63 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         }),
     }),
 
+    create_events: tool({
+      description:
+        "Add MANY events in ONE call: the user pasted a schedule / table / list of appointments (3+ rows). One item per row, exactly as written: never merge, drop, rename or invent rows (a category or note column goes into description). Rows with no time = all-day only if the table has no time at all, otherwise ask. Past rows and ones already on the calendar are skipped and listed back. Use create_event for 1–2 events.",
+      inputSchema: z.object({
+        items: z
+          .array(
+            z.object({
+              title: z.string().min(1).max(200),
+              date: DATE,
+              time: TIME.nullable(),
+              end_time: TIME.optional(),
+              duration_minutes: z.number().int().min(5).max(10080).optional(),
+              location: z.string().max(200).optional(),
+              description: z.string().max(2000).optional(),
+              priority: PRIORITY.optional(),
+            }),
+          )
+          .min(1)
+          .max(60),
+      }),
+      execute: ({ items }) =>
+        safe(async () => {
+          const ok: Record<string, unknown>[] = [];
+          const skipped: { title: string; date: string; why: "in_the_past" | "already_there" | "invalid" }[] = [];
+          const seen = new Set<string>();
+          for (const i of items) {
+            const row = { title: i.title, date: i.date, why: "invalid" as const };
+            const key = `${i.date} ${i.time ?? ""} ${i.title.trim().toLowerCase()}`;
+            if (seen.has(key)) continue; // the same row twice in the paste
+            seen.add(key);
+            const args = {
+              title: i.title,
+              start: { date: i.date, time: i.time },
+              end: i.end_time ? { date: i.date, time: i.end_time } : null,
+              durationMinutes: i.end_time ? null : (i.duration_minutes ?? null),
+              location: i.location,
+              description: i.description,
+              priority: i.priority,
+            };
+            let startAt: Date;
+            try {
+              startAt = events.previewEventTimes(ctx, args).startAt;
+            } catch {
+              skipped.push(row);
+              continue;
+            }
+            if (startAt < now()) skipped.push({ ...row, why: "in_the_past" });
+            else if (await events.findPossibleDuplicate(ctx, i.title, startAt)) skipped.push({ ...row, why: "already_there" });
+            else ok.push(args);
+          }
+          if (!ok.length) return { status: "nothing_added", skipped };
+          const res = await perform("create_events", { items: ok }, `إضافة ${ok.length} موعد`);
+          if (res.status !== "done") return { ...res, skipped };
+          return { status: "done", message: res.message, added: ok.length, skipped, note: "Reply with ONE compact list grouped by day (time + title), then mention the skipped ones in a line. Never add rows that are not here." };
+        }),
+    }),
+
     update_event: tool({
       description:
         "Change an existing event (time, date, title, place, repeat rule, reminders) or mark it CONFIRMED/CANCELLED. Only pass fields that change. Changing only the start keeps the duration. A repeating event (↻): pass scope («this» = that day only, «following» = that day and all later ones, «all» = every one) and occurrence_date (the day they mean); if the person did not say which, call WITHOUT scope and you get needs_scope: then ask.",

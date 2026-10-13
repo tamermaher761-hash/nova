@@ -77,7 +77,11 @@ export function planTurn(
   const answering = o.awaitingFollowUp && (short || (t.length <= 60 && RE.answerish.test(t)));
   const carry = o.previousUsedTools && !V && (short || (t.length < 40 && (RE.time.test(t) || intent.dated)) || (M && t.length < 60)); // «10 ص» / «بعد بكرا» answer the previous question
 
-  const organizer = E || T || R || G || V || C || dated || (M && (intent.events || intent.tasks || carry)) || answering || carry;
+  // A pasted schedule: several lines with a date or a time on them («14/10/2026 | 08:15 | …»).
+  const rows = t.split(/\n/).filter((l) => /\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?/.test(l) || /\b\d{1,2}:\d{2}\b/.test(l)).length;
+  const bulk = rows >= 3;
+
+  const organizer = E || T || R || G || V || C || dated || bulk || (M && (intent.events || intent.tasks || carry)) || answering || carry;
 
   if (organizer) {
     why.push("organizer");
@@ -102,8 +106,9 @@ export function planTurn(
     }
     if (M && nounless) add("search_events", "search_tasks", "update_event", "update_task", "delete_event", "delete_task", "complete_task", "cancel_reminder");
     if (G) add(...GOALS);
+    if (bulk) add("create_events", "create_event", "search_events", "get_agenda");
     if (!picked.size) add(...CORE); // organizer message with nothing more specific → the usual set
-    if (["create_event", "create_task", "create_reminder"].some((n) => picked.has(n)) || M) add("ask_user");
+    if (["create_event", "create_events", "create_task", "create_reminder"].some((n) => picked.has(n)) || M) add("ask_user");
     if (answering) add("resolve_follow_up", "update_event", "search_events");
   }
 

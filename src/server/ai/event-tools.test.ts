@@ -51,6 +51,33 @@ describe("create_event with a repeat", () => {
   });
 });
 
+describe("create_events: a pasted schedule", () => {
+  test("every row lands as written; past rows, rows already there and exact repeats are skipped and reported", async () => {
+    const row = (title: string, date: string, time: string, end_time?: string) => ({ title, date, time, end_time, description: "عمل" });
+    const r = await run("create_events", {
+      items: [
+        row("اجتماع فريق التطوير", "2026-10-14", "08:15", "09:00"),
+        row("مراجعة المشروع", "2026-10-14", "10:30", "12:00"),
+        row("غداء مع أحمد", "2026-10-15", "13:15", "14:00"),
+        row("غداء مع أحمد", "2026-10-15", "13:15", "14:00"),
+        row("كرة قدم", "2026-10-16", "18:00", "19:30"),
+        row("قديم", "2026-10-01", "09:00"),
+        row("اجتماع ثابت", "2026-10-14", "10:00"),
+      ],
+    });
+    assert.equal(r.status, "done");
+    assert.equal(r.added, 4);
+    assert.deepEqual(r.skipped.map((s: { title: string; why: string }) => [s.title, s.why]), [["قديم", "in_the_past"], ["اجتماع ثابت", "already_there"]]);
+    assert.deepEqual(await days("غداء مع أحمد"), ["2026-10-15 13:15"]);
+    const dev = (await events.listEvents(ctx, { from: DateTime.fromISO("2026-10-14", { zone: TZ }).toJSDate(), to: DateTime.fromISO("2026-10-15", { zone: TZ }).toJSDate() })).find((e) => e.title === "اجتماع فريق التطوير");
+    assert.equal(dev?.end?.time, "09:00");
+  });
+  test("nothing new to add says so", async () => {
+    const r = await run("create_events", { items: [{ title: "كرة قدم", date: "2026-10-16", time: "18:00" }] });
+    assert.equal(r.status, "nothing_added");
+  });
+});
+
 describe("changing a repeating event through the tools", () => {
   test("no scope → the tool asks for it (and the answer has the event, not a change)", async () => {
     const series = (await events.searchEvents(ctx, "كورس لغة"))[0];
