@@ -200,6 +200,8 @@ export function getProviderOptions(): Record<string, Record<string, string | boo
   if (env.AI_PROVIDER === "groq" && /gpt-oss|qwen3|qwq/.test(id))
     return { groq: { reasoningEffort: env.AI_REASONING, reasoningFormat: "hidden", parallelToolCalls: true } };
   if (env.AI_PROVIDER === "openai") return { openai: { reasoningEffort: env.AI_REASONING } };
+  // Gemini "thinks" before it answers, which is most of its delay. Low (the default) = no thinking: a first word in about a second.
+  if (env.AI_PROVIDER === "google") return { google: { thinkingConfig: { thinkingBudget: { low: 0, medium: 1024, high: 4096 }[env.AI_REASONING], includeThoughts: false } } } as never;
   return undefined;
 }
 

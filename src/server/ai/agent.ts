@@ -301,7 +301,7 @@ export async function runChatTurn(opts: {
         // Harder questions get real thinking time (math, lessons, photos); everything else stays fast.
         const effort = study.math || kinds?.mathy || opts.proModel ? "high" : heavy ? "medium" : undefined;
         if (effort && providerOptions) {
-          providerOptions = Object.fromEntries(Object.entries(providerOptions).map(([k, v]) => [k, k === "groq" || k === "openai" ? { ...v, reasoningEffort: effort } : v])) as typeof providerOptions;
+          providerOptions = Object.fromEntries(Object.entries(providerOptions).map(([k, v]) => [k, k === "groq" || k === "openai" ? { ...v, reasoningEffort: effort } : k === "google" ? { thinkingConfig: { thinkingBudget: effort === "high" ? 4096 : 1024, includeThoughts: false } } : v])) as typeof providerOptions;
         }
 
         // The wait for a hard question should feel alive, not empty (shown until the first words arrive).
