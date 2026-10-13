@@ -50,10 +50,11 @@ const HISTORY_MINI = 2;
 const HISTORY_LITE = 4;
 const HISTORY_ORGANIZER = 8;
 const MAX_STEPS = 5; // tool-call loop limit per user message
-/** Hard ceiling for a whole turn (the user asked for ≤ 9s). */
-const BUDGET_MS = 9_000;
+/** Hard ceiling for a whole turn. Groq answers in a couple of seconds (≤ 9s); Gemini thinks first and sometimes falls back after a 503, so it gets more room. */
+const FAST = env.AI_PROVIDER === "groq";
+const BUDGET_MS = FAST ? 9_000 : 40_000;
 /** Don't START another model step after this — leaves room for it to finish inside the budget. */
-const LAST_STEP_AFTER_MS = 5_500;
+const LAST_STEP_AFTER_MS = FAST ? 5_500 : 25_000;
 /** Math, lessons and photos need real thinking time (and several photos need reading first). */
 const HEAVY_BUDGET_MS = 150_000;
 const HEAVY_LAST_STEP_AFTER_MS = 120_000;
@@ -312,7 +313,7 @@ export async function runChatTurn(opts: {
 
         // Self-check (only if there's time left): an empty reply, or "I added it" without a tool call.
         const problem = reviewTurn(steps);
-        if (problem && elapsed() < (heavy ? 60_000 : 4_500)) {
+        if (problem && elapsed() < (heavy ? 60_000 : FAST ? 4_500 : 15_000)) {
           console.warn(`[chat] self-check: ${problem.kind} → retrying once`);
           // «empty» / «claimed without tools» → the retry gets every tool and the full organizer rules; «silent after tools» → just the answer, no tools
           const second = run([...(await first.responseMessages), { role: "user", content: problem.nudge }], "retry", problem.kind !== "silent-after-tools", problem.kind === "silent-after-tools");
