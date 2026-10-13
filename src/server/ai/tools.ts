@@ -14,6 +14,7 @@ import * as expenses from "@/server/services/expense.service";
 import { recall } from "./recall";
 import type { GoalDTO } from "@/server/services/goal.service";
 import { findFreeSlots, whatNow } from "@/server/planning/planner";
+import { RepeatSchema } from "@/lib/validation/event";
 import { endOfLocalDayUtc, localDayRange, localToUtc } from "@/lib/time";
 import { DateTime } from "luxon";
 import { db } from "@/server/db/client";
@@ -51,6 +52,8 @@ const compactEvent = (e: events.EventDTO) => ({
   end: e.end ? (e.end.time ? `${e.end.date} ${e.end.time}` : e.end.date) : null,
   location: e.location,
   status: e.status,
+  ...(e.repeatText ? { repeats: e.repeatText } : {}),
+  ...(e.exception ? { changed_on_its_own: true } : {}),
 });
 const compactTask = (t: tasks.TaskDTO) => ({
   id: t.id,
@@ -174,10 +177,10 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
 
     create_event: tool({
       description:
-        "Create a calendar event (appointment, lecture, exam, meeting, trip…). Use time=null for all-day. If the result is possible_duplicate or in_the_past, ask the user before retrying with the matching allow_* flag.",
+        "Create a calendar event (appointment, lecture, exam, meeting, trip…). Use time=null for all-day. For something that REPEATS («كل أحد», «يومياً», «كل أسبوعين», «شهرياً») pass repeat ONCE — never create copies. If the result is possible_duplicate or in_the_past, ask the user before retrying with the matching allow_* flag. If it clashes, offer the alternatives.",
       inputSchema: z.object({
         title: z.string().min(1).max(200).describe("Short title in the user's language, e.g. 'موعد عند الدكتور'"),
-        date: DATE,
+        date: DATE.describe("The FIRST day"),
         time: TIME.nullable(),
         end_date: DATE.optional(),
         end_time: TIME.optional(),
@@ -185,6 +188,16 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         location: z.string().max(200).optional(),
         description: z.string().max(2000).optional(),
         priority: PRIORITY.optional(),
+        repeat: z
+          .object({
+            freq: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
+            interval: z.number().int().min(1).max(99).optional().describe("Every N (2 = every other week). Default 1"),
+            days: z.array(z.enum(["MO", "TU", "WE", "TH", "FR", "SA", "SU"])).max(7).optional().describe("WEEKLY: which days («كل أحد وخميس» → SU, TH). Default: the day of the first one"),
+            count: z.number().int().min(1).max(1000).optional().describe("Total number of times, if they said («10 مرات»)"),
+            until: DATE.optional().describe("Last day, if they said («لحد آخر السنة»). Omit count AND until = no end"),
+          })
+          .optional(),
+        reminder_minutes_before: z.array(z.number().int().min(0).max(43200)).max(6).optional().describe("Only if they asked for specific reminders, e.g. [30] = half an hour before; [] = none"),
         allow_duplicate: z.boolean().optional(),
         allow_past: z.boolean().optional(),
       }),
@@ -198,32 +211,39 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
             location: i.location,
             description: i.description,
             priority: i.priority,
+            ...(i.repeat ? { repeat: { freq: i.repeat.freq, interval: i.repeat.interval ?? 1, byDay: i.repeat.days, count: i.repeat.count, until: i.repeat.until } } : {}),
+            ...(i.reminder_minutes_before ? { reminderOffsets: i.reminder_minutes_before } : {}),
           };
-          const { startAt } = events.previewEventTimes(ctx, args); // validates + converts tz
+          const { startAt, endAt } = events.previewEventTimes(ctx, args); // validates + converts tz
           if (!i.allow_past && startAt < now()) return { status: "in_the_past", start: `${i.date} ${i.time ?? ""}`.trim() };
           if (!i.allow_duplicate) {
             const dup = await events.findPossibleDuplicate(ctx, i.title, startAt);
             if (dup) return { status: "possible_duplicate", existing: compactEvent(dup) };
           }
-          // Smart check: does it clash with something already on the calendar?
-          const { endAt } = events.previewEventTimes(ctx, args);
-          const clashes = i.time
-            ? (await events.listEvents(ctx, { from: startAt, to: endAt ?? new Date(startAt.getTime() + 3_600_000) })).filter((e) => !e.allDay)
-            : [];
-          const res = await perform("create_event", args, `إضافة موعد: ${i.title} — ${human(i.date, i.time, ctx.locale)}`);
+          // Smart check: does it clash with something already on the calendar (repeating events included)?
+          const clashes = i.time ? await events.findConflicts(ctx, startAt, endAt) : [];
+          const res = await perform("create_event", args, `إضافة موعد: ${i.title} — ${human(i.date, i.time, ctx.locale)}${i.repeat ? " (متكرر)" : ""}`);
           if (!clashes.length) return res;
           if ("card" in res && res.card) res.card.meta = [...(res.card.meta ?? []), `⚠️ بيتعارض مع: ${clashes.map((c) => c.title).join("، ")}`];
-          return { ...res, conflicts: clashes.map(compactEvent), note: "Created, but it overlaps these events — tell the user briefly and offer to move one." };
+          const free = await findFreeSlots(ctx, i.date, Math.max(15, Math.round((endAt.getTime() - startAt.getTime()) / 60_000)));
+          return {
+            ...res,
+            conflicts: clashes.map(compactEvent),
+            alternatives: free.slots.slice(0, 3).map((s) => `${i.date} ${s.start}–${s.end}`),
+            note: "Created, but it overlaps these events — tell the user briefly; offer to move it to one of the alternatives (free gaps that day) or to move the other.",
+          };
         }),
     }),
 
     update_event: tool({
       description:
-        "Change an existing event (time, date, title, place) or mark it CONFIRMED/CANCELLED. Only pass fields that change. Changing only the start keeps the duration.",
+        "Change an existing event (time, date, title, place, repeat rule, reminders) or mark it CONFIRMED/CANCELLED. Only pass fields that change. Changing only the start keeps the duration. A repeating event (↻): pass scope («this» = that day only, «following» = that day and all later ones, «all» = every one) and occurrence_date (the day they mean); if the person did not say which, call WITHOUT scope and you get needs_scope: then ask.",
       inputSchema: z.object({
         event_id: z.string(),
+        scope: z.enum(["this", "following", "all"]).optional(),
+        occurrence_date: DATE.optional().describe("Repeating events: the day of the occurrence being changed (its CURRENT day)"),
         title: z.string().max(200).optional(),
-        date: DATE.optional(),
+        date: DATE.optional().describe("The NEW day"),
         time: TIME.nullable().optional().describe("null = make it all-day"),
         end_date: DATE.optional(),
         end_time: TIME.optional(),
@@ -232,27 +252,47 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         description: z.string().max(2000).optional(),
         priority: PRIORITY.optional(),
         status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELLED"]).optional(),
+        repeat: RepeatSchema.nullable().optional().describe("Replace the repeat rule of the series; null = stop repeating"),
+        reminder_minutes_before: z.array(z.number().int().min(0).max(43200)).max(6).nullable().optional(),
       }),
       execute: (i) =>
         safe(async () => {
-          const cur = await events.getEvent(ctx, i.event_id);
-          const patch: Record<string, unknown> = { id: cur.id };
+          const head = await events.getEvent(ctx, i.event_id);
+          const series = Boolean(head.repeat);
+          if (series && !i.scope) return { status: "needs_scope", event: compactEvent(head), instruction: "This event repeats. Ask with ask_user which one: «هالمرة بس» / «هالمرة وكل اللي بعدها» / «كل المرات». Then call again with scope (and occurrence_date)." };
+          if (series && i.scope !== "all" && !i.occurrence_date) return { error: "occurrence_date_required", hint: "Pass occurrence_date: the day of the occurrence they mean (YYYY-MM-DD)." };
+          const cur = series && i.occurrence_date ? await events.getOccurrence(ctx, head.id, i.occurrence_date) : head;
+          const patch: Record<string, unknown> = { id: head.id };
           for (const k of ["title", "location", "description", "priority", "status"] as const) if (i[k] !== undefined) patch[k] = i[k];
-          if (i.date !== undefined || i.time !== undefined)
-            patch.start = { date: i.date ?? cur.start.date, time: i.time !== undefined ? i.time : cur.start.time };
+          if (i.date !== undefined || i.time !== undefined) patch.start = { date: i.date ?? cur.start.date, time: i.time !== undefined ? i.time : cur.start.time };
           if (i.end_date || i.end_time) patch.end = { date: i.end_date ?? i.date ?? cur.start.date, time: i.end_time ?? null };
           if (i.duration_minutes) patch.durationMinutes = i.duration_minutes;
-          return perform("update_event", patch, `تعديل موعد: ${cur.title}`);
+          if (i.repeat !== undefined) patch.repeat = i.repeat === null ? null : { ...i.repeat };
+          if (i.reminder_minutes_before !== undefined) patch.reminderOffsets = i.reminder_minutes_before;
+          if (series) patch.scope = { mode: i.scope, date: i.occurrence_date };
+          const res = await perform("update_event", patch, `تعديل موعد: ${head.title}${series ? ` (${i.scope === "all" ? "كل المرات" : i.scope === "following" ? `من ${i.occurrence_date} وللأخير` : "هالمرة بس"})` : ""}`);
+          // moving something onto another event: say so (the move itself is allowed)
+          const moved = patch.start as { date: string; time: string | null } | undefined;
+          if (moved?.time && !cur.allDay && res.status === "done") {
+            const from = events.previewEventTimes(ctx, { title: "x", start: moved, durationMinutes: cur.endAt ? Math.round((new Date(cur.endAt).getTime() - new Date(cur.startAt).getTime()) / 60_000) : 60 });
+            const clashes = await events.findConflicts(ctx, from.startAt, from.endAt, { ignoreId: head.id });
+            if (clashes.length) return { ...res, conflicts: clashes.map(compactEvent), note: "Moved, but it now overlaps these events — tell the user briefly and offer to move one." };
+          }
+          return res;
         }),
     }),
 
     delete_event: tool({
-      description: "Delete an event. Always requires the user's confirmation (a button is shown).",
-      inputSchema: z.object({ event_id: z.string() }),
-      execute: ({ event_id }) =>
+      description:
+        "Delete an event. Always requires the user's confirmation (a button is shown). A repeating event (↻): pass scope («this» / «following» / «all») and occurrence_date; if they did not say which, call WITHOUT scope and ask.",
+      inputSchema: z.object({ event_id: z.string(), scope: z.enum(["this", "following", "all"]).optional(), occurrence_date: DATE.optional() }),
+      execute: ({ event_id, scope, occurrence_date }) =>
         safe(async () => {
           const e = await events.getEvent(ctx, event_id);
-          return perform("delete_event", { id: e.id }, `حذف الموعد: ${e.title} — ${human(e.start.date, e.start.time, ctx.locale)}`);
+          if (e.repeat && !scope) return { status: "needs_scope", event: compactEvent(e), instruction: "This event repeats. Ask with ask_user which one: «هالمرة بس» / «هالمرة وكل اللي بعدها» / «كل المرات». Then call again with scope (and occurrence_date)." };
+          if (e.repeat && scope !== "all" && !occurrence_date) return { error: "occurrence_date_required", hint: "Pass occurrence_date: the day of the occurrence they mean (YYYY-MM-DD)." };
+          const label = e.repeat ? (scope === "all" ? "كل المرات" : scope === "following" ? `من ${occurrence_date} وللأخير` : `${occurrence_date} بس`) : "";
+          return perform("delete_event", { id: e.id, ...(e.repeat ? { scope: { mode: scope, date: occurrence_date } } : {}) }, `حذف الموعد: ${e.title} — ${e.repeat ? label : human(e.start.date, e.start.time, ctx.locale)}`);
         }),
     }),
 
@@ -402,12 +442,36 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
 
     find_free_time: tool({
       description:
-        "Free slots on a date (working hours, around events). Before booking focus time: propose the best slot, create only after they agree.",
-      inputSchema: z.object({ date: DATE, duration_minutes: z.number().int().min(10).max(600) }),
-      execute: ({ date, duration_minutes }) =>
+        "Free slots (working hours, around ALL events incl. repeating ones) on a date or across a range of up to 7 days, optionally only the morning / afternoon / evening. For «متى بقدر أقابل…», «لاقيلي ساعتين هالأسبوع», before booking focus time: propose the best slot, create only after they agree.",
+      inputSchema: z.object({
+        date: DATE.describe("First day"),
+        to_date: DATE.optional().describe("Last day (≤ 7 days after the first). Omit for one day"),
+        duration_minutes: z.number().int().min(10).max(600),
+        part_of_day: z.enum(["morning", "afternoon", "evening"]).optional(),
+      }),
+      execute: ({ date, to_date, duration_minutes, part_of_day }) =>
         safe(async () => {
-          const { slots, busy } = await findFreeSlots(ctx, date, duration_minutes);
-          return { free_slots: slots, busy: busy.map(compactEvent) };
+          const last = to_date && to_date > date ? to_date : date;
+          const span = Math.min(7, Math.round(DateTime.fromISO(last).diff(DateTime.fromISO(date), "days").days) + 1);
+          const range = part_of_day === "morning" ? [0, 12 * 60] : part_of_day === "afternoon" ? [12 * 60, 17 * 60] : part_of_day === "evening" ? [17 * 60, 24 * 60] : [0, 24 * 60];
+          const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+          const days: { date: string; slots: { start: string; end: string; minutes: number }[] }[] = [];
+          let busyFirst: ReturnType<typeof compactEvent>[] = [];
+          for (let i = 0; i < span; i++) {
+            const d = DateTime.fromISO(date, { zone: ctx.timezone }).plus({ days: i }).toISODate()!;
+            const { slots, busy } = await findFreeSlots(ctx, d, duration_minutes);
+            if (i === 0) busyFirst = busy.map(compactEvent);
+            // only the part of each gap inside the asked part of the day, and only if it still fits
+            const fit = slots.flatMap((sl) => {
+              const from = Math.max(mins(sl.start), range[0]);
+              const to = Math.min(mins(sl.end), range[1]);
+              const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+              return to - from >= duration_minutes ? [{ start: fmt(from), end: fmt(to), minutes: to - from }] : [];
+            });
+            if (fit.length) days.push({ date: d, slots: fit });
+          }
+          const suggestions = days.flatMap((d) => d.slots.slice(0, 1).map((sl) => `${d.date} ${sl.start}–${sl.end}`)).slice(0, 3);
+          return { free_slots: days[0]?.date === date ? days[0].slots : [], days, suggestions, busy: busyFirst, ...(days.length ? {} : { note: "No free gap of that length in the range: say so and offer a shorter one or other days." }) };
         }),
     }),
 

@@ -29,12 +29,12 @@ export const EXECUTORS = {
     const e = await events.createEvent(ctx, a);
     return { text: `📅 أضفت: ${e.title} — ${fmt(e.startAt, ctx.timezone, e.allDay, ctx.locale)}`, data: e };
   },
-  update_event: async (ctx, { id, ...patch }) => {
-    const e = await events.updateEvent(ctx, String(id), patch);
+  update_event: async (ctx, { id, scope, ...patch }) => {
+    const e = await events.updateEvent(ctx, String(id), patch, scope as events.Scope | undefined);
     return { text: `✏️ عدّلت: ${e.title} — ${fmt(e.startAt, ctx.timezone, e.allDay, ctx.locale)}`, data: e };
   },
-  delete_event: async (ctx, { id }) => {
-    const e = await events.deleteEvent(ctx, String(id));
+  delete_event: async (ctx, { id, scope }) => {
+    const e = await events.deleteEvent(ctx, String(id), scope as events.Scope | undefined);
     return { text: `🗑️ حذفت الموعد: ${e.title}`, data: { id: e.id } };
   },
   create_task: async (ctx, a) => {

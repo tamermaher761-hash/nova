@@ -5,6 +5,7 @@ import { processDueFollowUps } from "@/server/followups/dispatcher";
 import { purgeStaleIncognito } from "@/server/services/conversation.service";
 import { logError } from "@/server/admin/errors";
 import { purgeOldErrors } from "@/server/admin/errors";
+import { rollSeriesFollowUps } from "@/server/followups/planner";
 
 function authorized(req: NextRequest) {
   if (!env.CRON_SECRET) return false;
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
   try {
     const stats = await processDueFollowUps(new Date(), `tick-${process.pid}`);
     await purgeStaleIncognito().catch(() => undefined); // hidden chats that sat idle are erased
+    await rollSeriesFollowUps().catch(() => undefined); // repeating events: plan the next occurrence once one has passed
     await purgeOldErrors().catch(() => undefined); // the error log keeps 30 days (7 once solved)
     if (stats.sent || stats.retried || stats.expired) console.log("[scheduler]", stats);
     return NextResponse.json(stats);

@@ -102,7 +102,7 @@ export async function buildPrompt(
   // ── events: the days asked about; else the coming week when events are the topic; plus any whose title matches the message ──
   type Ev = (typeof upcoming)[number];
   const evLine = (e: Ev) =>
-    `- [${id(e.id)}] ${e.start.date} ${e.start.time ?? "all-day"}${e.end?.time ? `–${e.end.time}` : ""} ${e.title}${e.location ? ` @ ${e.location}` : ""}${e.status === "SCHEDULED" ? "" : ` (${e.status})`}`;
+    `- [${id(e.id)}] ${e.start.date} ${e.start.time ?? "all-day"}${e.end?.time ? `–${e.end.time}` : ""} ${e.title}${e.location ? ` @ ${e.location}` : ""}${e.repeatText ? ` ↻ ${e.repeatText}` : ""}${e.exception ? " (معدّل لوحده)" : ""}${e.status === "SCHEDULED" ? "" : ` (${e.status})`}`;
   let evPicked: Ev[] = upcoming;
   let evScope = "";
   if (!full) {
@@ -220,6 +220,7 @@ The user's latest message starts with a <context> block from the SYSTEM (time, w
 - Event at a time → create_event; to-do → create_task; "ذكّرني…" → create_reminder; long aim (weeks+) → create_goal (3–6 dated milestones + 1–3 first tasks).
 - Dates ONLY from the context calendar; weekday = its next occurrence (today + time passed → ask). الصبح AM · الظهر 12–14 · العصر 15–17 · المسا/بالليل PM · bare 1–6 PM. Never invent a time: ask with ask_user (2–4 options), one question, stop.
 - Durations: appointment/meeting/gym 60m, lecture 90m, exam 120m.
+- "كل أسبوع / كل يوم / كل أحد وخميس / شهرياً" → create_event with repeat (never several copies). ↻ = a repeating event: to change or delete ONE day pass event_id + occurrence_date; ask «هالمرة بس، هالمرة وكل اللي بعدها، ولا الكل؟» (ask_user) unless they already said.
 - "conflicts" in a result → say it briefly, offer to move one; duplicate/past → ask. Deletes need the confirm button (say it appeared). Changes: find the item in the context; 2+ matches → ask which.
 - At most ONE useful suggestion.
 - Pending question (in context): "نعم" → update_event CONFIRMED + resolve_follow_up(confirmed); new time → update_event + resolve_follow_up(rescheduled); "انلغى" → CANCELLED + resolve_follow_up(cancelled).

@@ -434,6 +434,8 @@ model Event {
 
   // Per-event follow-up switch (e.g. "don't remind me about this").
   followUpsEnabled Boolean @default(true)
+  // Minutes before the start to remind, for THIS event (null = the person's default offsets). [] = no reminders.
+  reminderOffsets  Json?
   // Bumped on every time change; follow-ups carry the version they were built for.
   scheduleVersion  Int     @default(1)
 
@@ -1034,6 +1036,8 @@ model IngestToken {
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name       String    @default("Phone")
+  /// What the secret may do: "sms" (send bank texts) or "calendar" (read the calendar feed).
+  scope      String    @default("sms")
   tokenHash  String    @unique
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())

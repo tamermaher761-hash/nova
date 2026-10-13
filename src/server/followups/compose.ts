@@ -29,14 +29,16 @@ export function composeFollowUp(fu: WithSource, tz: string, now: Date): string {
   const retry = fu.attempts > 0;
   if (fu.event) {
     const e = fu.event;
-    const when = e.allDay ? relDay(e.startAt, tz, now) : `${relDay(e.startAt, tz, now)} الساعة ${timeOf(e.startAt, tz)}`;
+    const occ = (fu.payload as { occurrence?: string } | null)?.occurrence;
+    const startAt = occ ? new Date(occ) : e.startAt; // a repeating event: the occurrence this message is about
+    const when = e.allDay ? relDay(startAt, tz, now) : `${relDay(startAt, tz, now)} الساعة ${timeOf(startAt, tz)}`;
     switch (fu.kind) {
       case "CONFIRMATION":
         return retry
           ? `🔔 لسا ما أكدتلي: ${e.title} — ${when}. هل لسا قائم؟`
           : `🔔 عندك ${e.title} ${when}. هل الموعد ما زال قائم ولا تغيّر؟`;
       case "PRE_EVENT":
-        return `⏰ ${e.title} بعد ${inHuman(e.startAt.getTime() - now.getTime())} (${timeOf(e.startAt, tz)})${e.location ? ` — ${e.location}` : ""}`;
+        return `⏰ ${e.title} بعد ${inHuman(startAt.getTime() - now.getTime())} (${timeOf(startAt, tz)})${e.location ? ` — ${e.location}` : ""}`;
       default:
         return `📅 تذكير: ${when} عندك ${e.title}${e.location ? ` — ${e.location}` : ""}`;
     }

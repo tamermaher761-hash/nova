@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { AutoScroll } from "./auto-scroll";
 import { layoutColumns, type CalItem, type DayData, type Tone } from "./data";
+import { AgendaRow, EventBlock, EventChip, MonthAdd, SlotLayer } from "./grid-client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import type { Locale } from "@/lib/i18n/locales";
 
@@ -64,11 +65,17 @@ export async function TimeGrid({ dates, data, todayIso, nowMin }: { dates: DateT
           <div className="px-1 py-2 text-[10px] leading-tight text-muted">{tx("طول اليوم")}</div>
           {days.map((d, i) => (
             <div key={i} className="flex min-w-0 flex-col gap-1 border-s border-line p-1">
-              {d.untimed.map((it) => (
-                <span key={it.key} title={it.title} className={`truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${TONE[it.tone].chip}`}>
-                  {it.title}
-                </span>
-              ))}
+              {d.untimed.map((it) =>
+                it.event ? (
+                  <EventChip key={it.key} event={it.event} className={`font-medium ${TONE[it.tone].chip}`}>
+                    {it.title}
+                  </EventChip>
+                ) : (
+                  <span key={it.key} title={it.title} className={`truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${TONE[it.tone].chip}`}>
+                    {it.title}
+                  </span>
+                ),
+              )}
             </div>
           ))}
         </div>
@@ -90,10 +97,11 @@ export async function TimeGrid({ dates, data, todayIso, nowMin }: { dates: DateT
             return (
               <div key={iso} className={`relative border-s border-line ${isToday && multi ? "bg-foreground/[0.02]" : ""}`}>
                 {Array.from({ length: end - start }, (_, i) => (
-                  <div key={i} className="absolute inset-x-0 border-t border-line" style={{ top: i * HOUR }} />
+                  <div key={i} className="pointer-events-none absolute inset-x-0 border-t border-line" style={{ top: i * HOUR }} />
                 ))}
+                <SlotLayer date={iso} startHour={start} hourPx={HOUR} />
                 {layoutColumns(days[di].timed).map(({ item, col, cols }) => (
-                  <Block key={item.key} item={item} top={((item.start! - start * 60) / 60) * HOUR} height={((item.end! - item.start!) / 60) * HOUR} col={col} cols={cols} compact={multi}  loc={loc} />
+                  <Block key={item.key} item={item} top={((item.start! - start * 60) / 60) * HOUR} height={((item.end! - item.start!) / 60) * HOUR} col={col} cols={cols} compact={multi} loc={loc} />
                 ))}
                 {isToday && nowMin >= start * 60 && nowMin <= end * 60 && (
                   <div className="pointer-events-none absolute inset-x-0 z-10 flex items-center" style={{ top: ((nowMin - start * 60) / 60) * HOUR }}>
@@ -112,14 +120,11 @@ export async function TimeGrid({ dates, data, todayIso, nowMin }: { dates: DateT
 
 function Block({ item, top, height, col, cols, compact, loc }: { item: CalItem; top: number; height: number; col: number; cols: number; compact: boolean; loc: Locale }) {
   const short = height < 34;
-  return (
-    <div
-      title={`${item.title} · ${fmtMin(item.start!, loc)}`}
-      className={`absolute overflow-hidden rounded-md border-s-2 px-2 py-1 text-xs transition-colors ${TONE[item.tone].block}`}
-      style={{ top: top + 1, height: Math.max(height - 2, 20), insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}
-    >
+  const inner = (
+    <>
       <p className={`flex items-center gap-1 font-medium ${short ? "truncate" : "line-clamp-2"}`}>
-                <span className="truncate">{item.title}</span>
+        {item.event?.repeat || item.event?.seriesId ? <span aria-hidden className="shrink-0 opacity-70">↻</span> : null}
+        <span className="truncate">{item.title}</span>
       </p>
       {!short && (
         <p className="truncate text-[10px] opacity-75">
@@ -128,6 +133,21 @@ function Block({ item, top, height, col, cols, compact, loc }: { item: CalItem; 
           {item.location && !compact ? ` · ${item.location}` : ""}
         </p>
       )}
+    </>
+  );
+  if (item.event)
+    return (
+      <EventBlock event={item.event} top={top} height={height} col={col} cols={cols} hourPx={HOUR} startMin={item.start!} durationMin={item.end! - item.start!} className={TONE[item.tone].block}>
+        {inner}
+      </EventBlock>
+    );
+  return (
+    <div
+      title={`${item.title} · ${fmtMin(item.start!, loc)}`}
+      className={`pointer-events-none absolute z-[1] overflow-hidden rounded-md border-s-2 px-2 py-1 text-xs ${TONE[item.tone].block}`}
+      style={{ top: top + 1, height: Math.max(height - 2, 20), insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}
+    >
+      {inner}
     </div>
   );
 }
@@ -155,13 +175,13 @@ export async function MonthGrid({ first, weeks, month, data, todayIso, selectedI
           const out = d.month !== month;
           const sel = iso === selectedIso;
           return (
+            <div key={iso} className="group relative">
             <Link
-              key={iso}
               href={`/calendar?view=month&d=${iso}`}
               scroll={false}
               aria-current={sel ? "date" : undefined}
               aria-label={`${d.setLocale(loc).toFormat("cccc d LLLL")}${items.length ? ` · ${items.length}` : ""}`}
-              className={`group flex min-h-[4.25rem] flex-col items-center gap-1 border-b border-e border-line p-1 transition hover:bg-raised md:min-h-28 md:items-stretch md:p-1.5 ${out ? "bg-foreground/[0.015] text-muted/60" : ""}`}
+              className={`group flex h-full min-h-[4.25rem] flex-col items-center gap-1 border-b border-e border-line p-1 transition hover:bg-raised md:min-h-28 md:items-stretch md:p-1.5 ${out ? "bg-foreground/[0.015] text-muted/60" : ""}`}
             >
               <span
                 className={`grid size-7 place-items-center rounded-full text-sm transition ${
@@ -178,14 +198,35 @@ export async function MonthGrid({ first, weeks, month, data, todayIso, selectedI
               </span>
               <span className="hidden min-w-0 flex-col gap-0.5 md:flex">
                 {items.slice(0, 3).map((it) => (
-                  <span key={it.key} className={`flex items-center gap-1 truncate rounded px-1 py-px text-[11px] ${TONE[it.tone].chip}`}>
-                    {it.start !== null && <span className="shrink-0 opacity-70">{fmtMin(it.start, loc).replace(/:00/, "")}</span>}
-                    <span className="truncate">{it.title}</span>
+                  <span key={it.key} className={`flex items-center gap-1 truncate rounded px-1 py-px text-[11px] opacity-0 ${TONE[it.tone].chip}`} aria-hidden>
+                    {it.title}
                   </span>
                 ))}
-                {items.length > 3 && <span className="px-1 text-[11px] text-muted">{tx("+{n} كمان", { n: items.length - 3 })}</span>}
+                {items.length > 3 && <span className="px-1 text-[11px] opacity-0">+{items.length - 3}</span>}
               </span>
             </Link>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-9 hidden min-w-0 flex-col gap-0.5 px-1.5 md:flex">
+              {items.slice(0, 3).map((it) => {
+                const label = (
+                  <>
+                    {it.start !== null && <span className="shrink-0 opacity-70">{fmtMin(it.start, loc).replace(/:00/, "")}</span>}
+                    <span className="truncate">{it.title}</span>
+                  </>
+                );
+                return it.event ? (
+                  <EventChip key={it.key} event={it.event} className={TONE[it.tone].chip}>
+                    {label}
+                  </EventChip>
+                ) : (
+                  <span key={it.key} className={`flex items-center gap-1 truncate rounded px-1 py-px text-[11px] ${TONE[it.tone].chip}`}>
+                    {label}
+                  </span>
+                );
+              })}
+              {items.length > 3 && <span className="px-1 text-[11px] text-muted">{tx("+{n} كمان", { n: items.length - 3 })}</span>}
+            </div>
+            <MonthAdd date={iso} />
+            </div>
           );
         })}
       </div>
@@ -214,7 +255,7 @@ export async function DayAgenda({ date, data, isToday }: { date: DateTime; data:
       ) : (
         <ol>
           {items.map((it) => (
-            <li key={it.key} className="flex items-baseline gap-4 border-b border-line py-4">
+            <AgendaItem key={it.key} item={it} className="border-b border-line py-4">
               <span className="w-16 shrink-0 text-xs tabular-nums text-muted">{it.start !== null ? fmtMin(it.start, loc) : it.kind === "event" ? tx("طول اليوم") : "—"}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
@@ -229,11 +270,22 @@ export async function DayAgenda({ date, data, isToday }: { date: DateTime; data:
                 )}
               </span>
               <span className="shrink-0 text-[11px] text-faint">{tx(TONE[it.tone].label)}</span>
-            </li>
+            </AgendaItem>
           ))}
         </ol>
       )}
     </section>
+  );
+}
+
+/** One row of the day's list: an event opens the editor; tasks and reminders are plain rows. */
+function AgendaItem({ item, className, children }: { item: CalItem; className: string; children: React.ReactNode }) {
+  return item.event ? (
+    <AgendaRow event={item.event} className={className}>
+      {children}
+    </AgendaRow>
+  ) : (
+    <li className={`${className} flex items-baseline gap-4`}>{children}</li>
   );
 }
 

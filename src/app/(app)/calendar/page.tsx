@@ -8,7 +8,10 @@ import { requireUserContext } from "@/server/auth/context";
 import { nowIn } from "@/lib/time";
 import { loadCalendar, type DayData } from "@/components/calendar/data";
 import { DayAgenda, Legend, MonthGrid, TimeGrid } from "@/components/calendar/views";
+import { CalendarProvider, NewEventButton, QuickAdd } from "@/components/calendar/calendar-client";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { SyncPanel } from "@/components/calendar/sync-panel";
+import { listIngestTokens } from "@/server/expenses/ingest";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -50,7 +53,7 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
   const weeks = view === "month" ? Math.ceil((sel.endOf("month").diff(first, "days").days + 1) / 7) : 1;
   const count = view === "month" ? weeks * 7 : view === "week" ? 7 : 1;
   const last = first.plus({ days: count - 1 });
-  const data = await loadCalendar(ctx, first, last);
+  const [data, feeds] = await Promise.all([loadCalendar(ctx, first, last), listIngestTokens(ctx.userId, "calendar")]);
   const dates = Array.from({ length: count }, (_, i) => first.plus({ days: i }));
 
   const step = view === "month" ? { months: 1 } : view === "week" ? { weeks: 1 } : { days: 1 };
@@ -70,6 +73,7 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
   const weekStrip = view === "week" ? dates : Array.from({ length: 7 }, (_, i) => startOfWeek(sel).plus({ days: i }));
 
   return (
+    <CalendarProvider>
     <div className="flex flex-col gap-10">
       {/* Header */}
       <header className="nova-glow relative flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
@@ -84,6 +88,7 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
           <p className="mt-3 text-sm text-faint">{nEvents || nTasks ? t("{nEvents} موعد · {nTasks} مهمة", { nEvents, nTasks }) : t("لا شيء مسجّل هون")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          <NewEventButton date={selIso >= todayIso ? selIso : todayIso} />
           <SegTabs label={t("طريقة العرض")} className="w-56" current={VIEWS.findIndex((x) => x.v === view)} items={VIEWS.map(({ v, label }) => ({ href: href(sel, v), label: t(label) }))} />
           <div className="flex items-center gap-1 rounded-full border border-line p-1">
             <Link href={href(sel.minus(step))} aria-label={t("السابق")} className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground">
@@ -98,6 +103,8 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
           </div>
         </div>
       </header>
+
+      <QuickAdd today={todayIso} />
 
       {/* Day strip (phones in week view, everyone in day view) */}
       {(view === "day" || view === "week") && (
@@ -143,12 +150,20 @@ async function CalendarContent({ searchParams }: Pick<PageProps<"/calendar">, "s
 
       {view === "day" && <TimeGrid dates={[sel]} data={data} todayIso={todayIso} nowMin={nowMin} />}
 
+      <details className="nova-panel px-5 py-4 md:px-6">
+        <summary className="cursor-pointer list-none text-[14px] font-light [&::-webkit-details-marker]:hidden">{t("مزامنة واستيراد")}</summary>
+        <div className="mt-5">
+          <SyncPanel feeds={feeds.map((f) => ({ id: f.id, name: f.name, lastUsedAt: f.lastUsedAt?.toISOString() ?? null }))} />
+        </div>
+      </details>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Legend />
         <Link href="/chat" className="text-xs text-faint transition-colors hover:text-accent">
-          {t("للإضافة أو التعديل، احكي لـ Oplex ←")}
+          {t("أو احكي لـ Oplex بالشات ←")}
         </Link>
       </div>
     </div>
+    </CalendarProvider>
   );
 }
