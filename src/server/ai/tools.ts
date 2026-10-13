@@ -186,12 +186,12 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
         title: z.string().min(1).max(200).describe("Short title in the user's language, e.g. 'موعد عند الدكتور'"),
         date: DATE.describe("The FIRST day"),
         time: TIME.nullable(),
-        end_date: DATE.optional(),
-        end_time: TIME.optional(),
-        duration_minutes: z.number().int().min(5).max(10080).optional(),
-        location: z.string().max(200).optional(),
-        description: z.string().max(2000).optional(),
-        priority: PRIORITY.optional(),
+        end_date: DATE.nullish(),
+        end_time: TIME.nullish(),
+        duration_minutes: z.number().int().min(5).max(10080).nullish(),
+        location: z.string().max(200).nullish(),
+        description: z.string().max(2000).nullish(),
+        priority: PRIORITY.nullish(),
         repeat: z
           .object({
             freq: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
@@ -212,9 +212,9 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
             start: { date: i.date, time: i.time },
             end: i.end_date || i.end_time ? { date: i.end_date ?? i.date, time: i.end_time ?? null } : null,
             durationMinutes: i.duration_minutes ?? null,
-            location: i.location,
-            description: i.description,
-            priority: i.priority,
+            location: i.location ?? undefined,
+            description: i.description ?? undefined,
+            priority: i.priority ?? undefined,
             ...(i.repeat ? { repeat: { freq: i.repeat.freq, interval: i.repeat.interval ?? 1, byDay: i.repeat.days, count: i.repeat.count, until: i.repeat.until } } : {}),
             ...(i.reminder_minutes_before ? { reminderOffsets: i.reminder_minutes_before } : {}),
           };
@@ -249,11 +249,11 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
               title: z.string().min(1).max(200),
               date: DATE,
               time: TIME.nullable(),
-              end_time: TIME.optional(),
-              duration_minutes: z.number().int().min(5).max(10080).optional(),
-              location: z.string().max(200).optional(),
-              description: z.string().max(2000).optional(),
-              priority: PRIORITY.optional(),
+              end_time: TIME.nullish(),
+              duration_minutes: z.number().int().min(5).max(10080).nullish(),
+              location: z.string().max(200).nullish(),
+              description: z.string().max(2000).nullish(),
+              priority: PRIORITY.nullish(),
             }),
           )
           .min(1)
@@ -274,9 +274,9 @@ function buildRawTools(ctx: ServiceContext, opts: { conversationId: string; conf
               start: { date: i.date, time: i.time },
               end: i.end_time ? { date: i.date, time: i.end_time } : null,
               durationMinutes: i.end_time ? null : (i.duration_minutes ?? null),
-              location: i.location,
-              description: i.description,
-              priority: i.priority,
+              location: i.location ?? undefined,
+              description: i.description ?? undefined,
+              priority: i.priority ?? undefined,
             };
             let startAt: Date;
             try {

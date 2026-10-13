@@ -36,8 +36,12 @@ export function getChatModel(opts: { patient?: boolean } = {}) {
   if (!env.AI_API_KEY) throw new AiNotConfiguredError();
   const id = env.AI_MODEL ?? DEFAULT_MODEL[env.AI_PROVIDER];
   switch (env.AI_PROVIDER) {
-    case "google":
-      return createGoogleGenerativeAI({ apiKey: env.AI_API_KEY })(id);
+    case "google": {
+      // «This model is experiencing high demand» (503) is common on Gemini: answer with the next model instead of failing.
+      const google = createGoogleGenerativeAI({ apiKey: env.AI_API_KEY });
+      const chain = [id, ...GOOGLE_FALLBACKS.filter((m) => m !== id)].map((m) => google(m));
+      return withFallback(chain, opts.patient ? 20_000 : 0);
+    }
     case "openai":
       return createOpenAI({ apiKey: env.AI_API_KEY })(id);
     case "anthropic":
@@ -54,6 +58,7 @@ export function getChatModel(opts: { patient?: boolean } = {}) {
 
 // Groq retired the Llama 3.x models (Aug 2026). Override with AI_FALLBACK_MODELS="a,b".
 const GROQ_FALLBACKS = env.AI_FALLBACK_MODELS?.split(",").map((m) => m.trim()).filter(Boolean) ?? ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+const GOOGLE_FALLBACKS = env.AI_FALLBACK_MODELS?.split(",").map((m) => m.trim()).filter(Boolean) ?? ["gemini-flash-lite-latest", "gemini-2.5-flash"];
 const isReasoningModel = (id: string) => /gpt-oss|qwen3|qwq/.test(id);
 
 /** Strip what a fallback model can't accept (reasoning options, provider-only tools like web search). */

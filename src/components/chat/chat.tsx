@@ -34,6 +34,7 @@ const getRecognition = (): (new () => SpeechRec) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
+const subscribeNever = () => () => {};
 const atOf = (m: UIMessage) => (m.metadata as { at?: string } | undefined)?.at;
 const nowMeta = () => ({ at: new Date().toISOString() });
 const timeLabel = (iso: string | undefined, loc: string) => (iso ? new Date(iso).toLocaleTimeString(formatLocale(loc as Locale), { hour: "numeric", minute: "2-digit", hour12: true }) : "");
@@ -140,6 +141,8 @@ export function Chat({
   const [atBottom, setAtBottom] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [today] = useState(() => new Date());
+  // Times and day labels depend on the reader's timezone: the server (UTC) and the browser differ, so they are only drawn once hydrated.
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
@@ -598,7 +601,7 @@ export function Chat({
                 <span className="nova-mark size-9" />
               </span>
               <p style={markStyle(bot)} className="mt-14 text-[13px] font-medium tracking-[0.38em] text-accent/80">{bot}</p>
-              <p className="mt-5 text-4xl font-light leading-tight tracking-tight md:text-[3.4rem]">
+              <p suppressHydrationWarning className="mt-5 text-4xl font-light leading-tight tracking-tight md:text-[3.4rem]">
                 {tx(greeting(today))}
                 {userName ? tx("، {userName}", { userName }) : ""}
               </p>
@@ -633,7 +636,7 @@ export function Chat({
             const label = !prev || prev.role !== m.role; // a small name above each turn, not around it
             const at = atOf(m);
             const prevAt = prev ? atOf(prev) : undefined;
-            const newDay = Boolean(at) && (!prevAt || dayKey(prevAt) !== dayKey(at!)) && (Boolean(prev) || dayLabel(at!, today, locale, tx) !== tx("اليوم"));
+            const newDay = hydrated && Boolean(at) && (!prevAt || dayKey(prevAt) !== dayKey(at!)) && (Boolean(prev) || dayLabel(at!, today, locale, tx) !== tx("اليوم"));
             return (
               <div key={m.id} className={`group/msg flex min-w-0 flex-col gap-3 ${user ? "" : "nova-thread"} ${label ? (mi === 0 ? "" : "mt-11") : "mt-4"} ${fresh ? "nova-rise" : ""}`}>
                 {newDay && (
@@ -647,7 +650,7 @@ export function Chat({
                   <p className="flex items-baseline gap-2.5">
                     {!user && <span className="nova-mark size-[9px] self-center" aria-hidden />}
                     <span style={user ? undefined : markStyle(bot)} className={`text-[11.5px] font-medium ${user ? "text-faint" : "tracking-[0.3em] text-accent/80"}`}>{user ? tx("أنت") : bot}</span>
-                    {at && <span className="text-[11px] font-light tabular-nums text-faint/70">{timeLabel(at, locale)}</span>}
+                    {at && <span suppressHydrationWarning className="text-[11px] font-light tabular-nums text-faint/70">{hydrated ? timeLabel(at, locale) : ""}</span>}
                   </p>
                 )}
                 {pics.length > 0 && (
